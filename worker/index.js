@@ -192,12 +192,12 @@ async function tile(path){
   if(Math.abs(Date.now()/1000-Number(provider))>14400||+z>7)return new Response(null,{status:400})
   url='https://tilecache.rainviewer.com/v2/radar/'+provider+'/256/'+xyz.slice(0,-4)+'/2/1_1.png'
  }
- const response=await fetch(url,{headers:{'User-Agent':'LocalPulseScout/1.1 (Local Pulse public map)','Accept':'image/png'},signal:AbortSignal.timeout(7000)})
+ const response=await fetch(url,{headers:{'User-Agent':'LocalPulseScout/1.1 (https://local-pulse-public.freshbunch13.chatgpt.site)','Accept':'image/png'},signal:AbortSignal.timeout(7000)})
  if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))return new Response(null,{status:502})
  return new Response(response.body,{headers:{'Content-Type':'image/png','Cache-Control':street?'private, max-age=604800':'private, max-age=180'}})
 }
 
-export default {async fetch(req){
+export default {async fetch(req,env={}){
  const u=new URL(req.url),p=u.pathname,q=u.searchParams
  if(req.method!=='GET')return new Response(null,{status:405})
  if(p.startsWith('/api/')){
@@ -225,6 +225,22 @@ export default {async fetch(req){
    }
    let lat=Number(q.get('lat')),lon=Number(q.get('lon')),r=Number(q.get('radius'))
    if(!q.has('lat')||!q.has('lon')||!(Math.abs(lat)<=90&&Math.abs(lon)<=180&&Number.isInteger(r)&&r>=1&&r<=200))return send({},400)
+   if(p==='/api/atmosphere'){
+    const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'2',temperature_unit:'fahrenheit',wind_speed_unit:'mph',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset'})
+    return send(await cached('atmosphere'+[lat,lon],300000,()=>read('https://api.open-meteo.com/v1/forecast?'+params)))
+   }
+   if(p==='/api/restaurant-status')return send({connected:placesEnabled(env)})
+   if(p==='/api/restaurant-ratings'){
+    if(!placesEnabled(env))return send({error:'Google Places is not connected'},503)
+    return send(await nearbyRatings(env,lat,lon,r))
+   }
+   if(p==='/api/restaurant-reviews'){
+    if(!placesEnabled(env))return send({error:'Google Places is not connected'},503)
+    const id=q.get('id')
+    if(!/^[A-Za-z0-9_-]{6,250}$/.test(id||''))return send({},400)
+    return send(await placeReviewList(env,id))
+   }
+   if(p==='/api/local-events')return send(await localEvents(lat,lon,r))
    if(p==='/api/week')return send(await cached('week'+[lat,lon],900000,()=>read('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7')))
    if(p==='/api/radar')return send(await cached('radar',240000,()=>read('https://api.rainviewer.com/public/weather-maps.json')))
    if(p==='/api/civic')return send(await civic(lat,lon,r))
@@ -258,5 +274,5 @@ export default {async fetch(req){
  let path=p==='/'?'/index.html':p
  if(!Object.hasOwn(files,path))return new Response('Missing',{status:404})
  let ext=path.split('.').pop()
- return new Response(['png','ttf','woff2'].includes(ext)?Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0)):files[path],{headers:{'Content-Type':({js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',ttf:'font/ttf',woff2:'font/woff2'})[ext]||'text/plain','Cache-Control':ext==='woff2'?'private, max-age=86400':'no-cache'}})
+ return new Response(['png','jpg','ttf','woff2'].includes(ext)?Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0)):files[path],{headers:{'Content-Type':({js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',jpg:'image/jpeg',ttf:'font/ttf',woff2:'font/woff2'})[ext]||'text/plain','Cache-Control':ext==='woff2'?'private, max-age=86400':'no-cache'}})
 }}

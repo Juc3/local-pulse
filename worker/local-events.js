@@ -1,0 +1,104 @@
+const eventMarkets={
+ jonesboro:{name:'Jonesboro, AR',lat:35.8423,lon:-90.7043},
+ paragould:{name:'Paragould, AR',lat:36.0584,lon:-90.4973},
+ memphis:{name:'Memphis, TN',lat:35.1495,lon:-90.0490}
+}
+const eventCalendar='https://tourjonesboro.com/events/'
+const redWolves='https://astateredwolves.com/sports/mens-basketball/schedule/2026-27'
+const redWolvesWomen='https://astateredwolves.com/sports/wbball/schedule/'
+const memphisCalendar='https://gotigersgo.com/calendar'
+const eventTimeZone='America/Chicago'
+const eventDayFmt=new Intl.DateTimeFormat('en-CA',{timeZone:eventTimeZone,year:'numeric',month:'2-digit',day:'2-digit'})
+function eventDay(t){const f=Object.fromEntries(eventDayFmt.formatToParts(t).map(p=>[p.type,p.value]));return f.year+'-'+f.month+'-'+f.day}
+function eventEpoch(value){
+ const v=String(value||'').replace(' ','T')
+ if(!/^\d{4}-\d{2}-\d{2}(?:T\d{2}:\d{2}(:\d{2})?(Z|[+-]\d\d:\d\d)?)?$/.test(v))return NaN
+ if(/(?:Z|[+-]\d\d:\d\d)$/.test(v))return Date.parse(v)
+ const wall=Date.parse((v.includes('T')?v:v+'T00:00')+'Z')
+ if(!Number.isFinite(wall))return NaN
+ const tz=new Intl.DateTimeFormat('en-US',{timeZone:eventTimeZone,timeZoneName:'longOffset'}).formatToParts(wall).find(x=>x.type==='timeZoneName')?.value
+ const m=tz?.match(/GMT([+-])(\d\d):(\d\d)/)
+ return m?wall-(m[1]==='-'?-1:1)*(+m[2]*60+ +m[3])*60000:wall
+}
+const verifiedAsOf='2026-12-18'
+const checkedEvents=[
+ ['music','Dalanie Taylor at Abe’s Place','2026-12-19T19:00','2026-12-19T21:30','Abe’s Place','jonesboro','Free','Jonesboro A&P','https://tourjonesboro.com/event/dalanie-taylor-live-at-abes-place-december-19-2026-7pm/'],
+ ['community','Scrooge The Musical','2026-12-19T19:00','2026-12-19T21:00','The Forum','jonesboro','','Jonesboro A&P','https://tourjonesboro.com/venue/the-forum/'],
+ ['community','Scrooge The Musical','2026-12-20T14:00','2026-12-20T16:00','The Forum','jonesboro','','Jonesboro A&P','https://tourjonesboro.com/venue/the-forum/'],
+ ['community','Christmas at the Park','2026-12-20T17:30','','Joe Mack Campbell Park','jonesboro','','Jonesboro A&P','https://tourjonesboro.com/series/christmas-at-the-park/'],
+ ['community','Pre-K Sensory Playdate','2026-12-21T10:00','2026-12-21T11:00','Craighead County Jonesboro Public Library','jonesboro','','CCJPL','https://www.libraryinjonesboro.org/events/39810'],
+ ['sports','Arkansas State men vs. Georgia Southern','2026-12-19T14:00','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolves],
+ ['sports','Arkansas State women vs. Southern Indiana','2026-12-22T17:00','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolvesWomen],
+ ['sports','Arkansas State men vs. Crowley’s Ridge','2026-12-22T19:30','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolves],
+ ['sports','Arkansas State women vs. James Madison','2026-12-30T19:00','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolvesWomen],
+ ['sports','Arkansas State men vs. App State','2027-01-07T19:00','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolves],
+ ['sports','Memphis women vs. Fisk','2026-12-20','','Elma Roane Fieldhouse','memphis','','Memphis Athletics','https://gotigersgo.com/game-center/20311'],
+ ['result','Arkansas State men 83–53 South Alabama','2026-12-16','','First National Bank Arena','jonesboro','','Arkansas State Athletics','https://astateredwolves.com/news/2026/12/16/mens-basketball-a-state-opens-conference-play-with-commanding-83-53-victory-over-south-alabama.aspx']
+].map(([type,title,start,end,venue,market,price,source,url])=>({type,title,start:eventEpoch(start),end:end?eventEpoch(end):null,hasTime:start.includes('T'),venue,market,price,source,url,checked:verifiedAsOf}))
+const openingNotices=[{type:'opening',title:'Tropical Smoothie Café',venue:'2700 W. Kingshighway',market:'paragould',timing:'Planned for 2027 · date not announced',source:'NEA Report · LRG Commercial announcement',url:'https://neareport.com/2026/12/14/tropical-smoothie-cafe-plans-to-open-in-paragould-in-2027/',checked:verifiedAsOf,reviewBy:'2027-02-01'},
+ {type:'opening',title:'Walk-On’s Sports Bistreaux',venue:'Jonesboro location',market:'jonesboro',openingStatus:'recent',timing:'Opening reported October 26, 2026',source:'Jonesboro Right Now · ribbon cutting coverage',url:'https://jonesbororightnow.com/news/268862-walk-ons-sports-bistreaux-celebrates-grand-opening-of-jonesboro-restaurant/',checked:verifiedAsOf,reviewBy:'2026-12-25'}]
+function eventText(v){return String(v??'').replace(/<[^>]*>/g,'').replace(/&amp;/gi,'&').replace(/&#0*39;|&apos;|&#8217;/gi,'’').replace(/&quot;|&#0*34;/gi,'"').replace(/&nbsp;/gi,' ').replace(/\\[nN]/g,' ').replace(/\\([,;\\])/g,'$1').trim().slice(0,150)}
+function eventLink(v,host){try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname===host||u.hostname==='www.'+host)?u.href:null}catch{return null}}
+function tourRows(data){
+ if(!Array.isArray(data?.events))throw Error('Tourism feed unavailable')
+ return data.events.flatMap(e=>{
+  const title=eventText(e.title),venue=Array.isArray(e.venue)?e.venue[0]:e.venue
+  if(!title||e.status&&e.status!=='publish'||!/^Jonesboro$/i.test(eventText(venue?.city)))return []
+  // Sports use the team schedule as authority; do not surface conflicting tip-off times.
+  const categories=(e.categories||[]).map(c=>c.name).join(' ')
+  if(/\b(sports|basketball|shooting|football)\b/i.test(categories+' '+title))return []
+  const start=eventEpoch(e.utc_start_date?e.utc_start_date.replace(' ','T')+'Z':e.start_date)
+  const end=eventEpoch(e.utc_end_date?e.utc_end_date.replace(' ','T')+'Z':e.end_date)
+  const url=eventLink(e.url,'tourjonesboro.com')
+  if(!url||!Number.isFinite(start))return []
+  return [{type:/\b(music|concert|karaoke|live at)\b/i.test(categories+' '+title)?'music':'community',title,start,end:Number.isFinite(end)?end:null,hasTime:!e.all_day,venue:eventText(venue.venue)||'Jonesboro',market:'jonesboro',price:eventText(e.cost),source:'Jonesboro A&P',url}]
+ })
+}
+function sportsIcs(raw,{host,market,city,source,link}){
+ if(!/^BEGIN:VCALENDAR/m.test(raw))throw Error('Sports calendar unavailable')
+ const ics=raw.replace(/\r?\n[ \t]/g,'').replace(/\r/g,'')
+ const date=(value)=>{
+  const m=value?.match(/^(\d{4})(\d{2})(\d{2})(?:T(\d{2})(\d{2})(\d{2})(Z)?)?$/)
+  return m?eventEpoch(m[1]+'-'+m[2]+'-'+m[3]+(m[4]?'T'+m[4]+':'+m[5]+':'+m[6]+(m[7]||''):'')):NaN
+ }
+ return [...ics.matchAll(/BEGIN:VEVENT\n([\s\S]*?)\nEND:VEVENT/g)].slice(0,1200).flatMap(([,item])=>{
+  const f={}
+  for(const line of item.split('\n')){const i=line.indexOf(':');if(i>0)f[line.slice(0,i).split(';')[0]]=line.slice(i+1)}
+  const title=eventText(f.SUMMARY),venue=eventText(f.LOCATION),start=date(f.DTSTART),end=date(f.DTEND)
+  if(!title||!venue.toLowerCase().includes(city.toLowerCase())||!/\bvs\.?\s/i.test(title)||!Number.isFinite(start)||/CANCELLED/i.test(f.STATUS||'')||f.RRULE)return []
+  return [{type:'sports',title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url:eventLink(f.URL,host)||link,price:''}]
+ })
+}
+export async function localEvents(lat,lon,r,at=Date.now()){
+ const maxDistance=Math.max(r,100),sources=[]
+ const selected=new Map(Object.entries(eventMarkets).map(([id,m])=>[id,miles(lat,lon,m.lat,m.lon)]))
+ const use=id=>selected.get(id)<=maxDistance
+ const sports=[
+  {host:'astateredwolves.com',market:'jonesboro',city:'Jonesboro',source:'Arkansas State Athletics',link:'https://astateredwolves.com/calendar'},
+  {host:'gotigersgo.com',market:'memphis',city:'Memphis',source:'Memphis Athletics',link:memphisCalendar}
+ ]
+ const incoming=[]
+ if(use('jonesboro'))incoming.push(['Jonesboro A&P',eventCalendar,()=>cached('lp-event-tour:'+eventDay(at),720000,async()=>tourRows(await read('https://tourjonesboro.com/wp-json/tribe/events/v1/events?per_page=30&start_date='+eventDay(at),4200)))])
+ for(const s of sports)if(use(s.market))incoming.push([s.source,s.link,()=>cached('lp-event-sport:'+s.host,720000,async()=>sportsIcs(await read('https://'+s.host+'/calendar.ashx/calendar.ics',4200,false),s))])
+ const live=(await Promise.all(incoming.map(async([name,url,load])=>{
+  try{const list=await load();return {name,url,status:'connected',list}}catch{return {name,url,status:'unavailable',list:[]}}
+ })))
+ for(const s of live)sources.push({name:s.name,url:s.url,status:s.status})
+ if(use('jonesboro'))sources.push({name:'Craighead County Jonesboro Public Library',url:'https://www.libraryinjonesboro.org/events/',status:'checked listings'})
+ const nowDay=eventDay(at), upper=at+31*86400000
+ const seen=new Set(), passed=[]
+ for(const e of [...live.flatMap(s=>s.list),...checkedEvents]){
+  if(!use(e.market)||e.start>upper)continue
+  if(e.type==='result'?(at-e.start>10*86400000):(!e.hasTime?eventDay(e.start)<nowDay:((e.end??e.start+2*3600000)<at)))continue
+  const norm=e.title.toLowerCase().replace(/[^a-z0-9]+/g,' ')
+  const key=[e.market,e.type,e.start,norm].join('|')
+  if(seen.has(key))continue;seen.add(key);passed.push(e)
+ }
+ const results=[]
+ for(const e of [...passed,...openingNotices.filter(o=>use(o.market)&&o.reviewBy>=nowDay)]){
+  const d=selected.get(e.market), market=eventMarkets[e.market]
+  results.push({...e,city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:'city center, straight line'})
+ }
+ results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
+ return {events:results.slice(0,90),sources,scope:'Northeast Arkansas and Memphis partner calendars and checked listings',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!sources.length}
+}
