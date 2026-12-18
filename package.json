@@ -1,0 +1,12 @@
+{
+  "name": "local-pulse",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bash scripts/build.sh",
+    "validate": "node scripts/validate-artifact.mjs",
+    "dev": "node scripts/dev.mjs",
+    "test": "npm run build && npm run validate && node test.mjs"
+  },
+  "version": "1.0.0"
+}
