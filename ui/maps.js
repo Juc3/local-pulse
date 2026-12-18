@@ -13,7 +13,7 @@ function imagery(template,provider,options){
 function base(id,zoom){
  let m=L.map(id,{scrollWheelZoom:false}).setView([prefs.lat,prefs.lon],zoom)
  const notice=$(id+'Notice');notice.hidden=true
- const streets=imagery('https://tile.openstreetmap.org/{z}/{x}/{y}.png','street',{maxZoom:18,attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m)
+ const streets=imagery('https://tile.openstreetmap.org/{z}/{x}/{y}.png','street',{maxZoom:18,className:'lp-basemap',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m)
  streets.on('missing',()=>{if(m.hasLayer(streets))notice.hidden=false})
  notice.onclick=()=>{notice.hidden=true;streets.redraw()}
  m.streetLayer=streets
