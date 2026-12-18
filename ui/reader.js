@@ -23,7 +23,7 @@ for(const [glyph,label] of emoji){
  $('reactions').append(b)
 }
 function articlePicture(src){
- if(typeof src!=='string'||!/^https:\/\//.test(src)||$('articlePicture').firstChild?.src===src)return
+ if(typeof src!=='string'||(!/^https:\/\//.test(src)&&src!=='/quiet-library.jpg')||$('articlePicture').firstChild?.src===src)return
  const img=node('img','');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer'
  img.onerror=()=>img.remove();img.src=src;$('articlePicture').replaceChildren(img)
 }
@@ -37,6 +37,7 @@ async function openStory(story){
  readerRequest?.abort();readerRequest=new AbortController()
  openArticleKey=story.url||story.source+'|'+story.title
  put('articleTitle',story.title)
+ if($('readerQuietCategory'))put('readerQuietCategory',story.sample?'Community · Sample':({news:'Local news',government:'Government',traffic:'Traffic',public:'Community',alerts:'Weather alert'})[story.category]||'Local story')
  put('articleCredit',[story.source,Number.isFinite(story.time)?stamp(story.time):''].filter(Boolean).join(' · '))
  $('articlePicture').replaceChildren();articlePicture(story.image);articleText(story.body)
  showReactions(false);reactionStates()

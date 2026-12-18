@@ -209,4 +209,4 @@ document.querySelectorAll('nav [data-filter]').forEach((b,i)=>{
  path.setAttribute('d',paths[[0,2,3,4][i]]);icon.append(path);b.prepend(icon)
  b.addEventListener('click',()=>{if(has())window.scrollTo(0,0)})
 })
-theme();if(has())apply(prefs);else render()
+theme();if(has()&&!previewLocationPending)apply(prefs);else if(!previewLocationPending)render();else put('statusBanner','Getting your current location for this preview…')

@@ -13,14 +13,17 @@ prefs.displayMode??='system';
 prefs.auto??=true;prefs.radius||=25;prefs.minutes||=15
 $('radius').value=prefs.radius;put('radiusValue',prefs.radius);$('auto').checked=!!prefs.auto
 const has=()=>Number.isFinite(prefs.lat)&&Number.isFinite(prefs.lon)
+const previewQuery=new URLSearchParams(location.search)
+const previewGps=previewQuery.get('previewArea')==='live'&&(previewQuery.get('weatherPreview')==='radar-first'||previewQuery.get('readerPreview')==='quiet'||previewQuery.get('eventsPreview')==='1')
+let previewLocationPending=previewGps,previewLocationLabel=''
 async function api(route,more={}){
  const {lat,lon,radius}=prefs
  const res=await fetch('/api/'+route+'?'+new URLSearchParams({lat,lon,radius,...more}),{cache:'no-store',signal:AbortSignal.timeout(24000)})
  if(!res.ok)throw Error('Unavailable')
  return res.json()
 }
-function apply(place){
- lookup++;put('statusBanner','');setLocationPanel(false);Object.assign(prefs,place);areaName=prefs.city||'';areaState=prefs.state||'';save()
+function apply(place,{persist=true}={}){
+ lookup++;put('statusBanner','');setLocationPanel(false);Object.assign(prefs,place);areaName=prefs.city||'';areaState=prefs.state||'';if(persist)save()
  put('locationName',place.gps?'Your current location':[place.city,place.state].filter(Boolean).join(', ')||place.place)
  put('locationMeta',place.lat.toFixed(3)+', '+place.lon.toFixed(3));put('weatherPlace',$('locationName').textContent)
  source='';$('query').value='';scan()
@@ -51,6 +54,7 @@ function list(){
 $('query').oninput=list
 function render(){
  view()
+ document.dispatchEvent(new Event('pulse:feed-render'))
  let feed=$('feed');feed.replaceChildren()
  if(!has()){feed.append(node('div','Set your location to start News Scout.','status-banner'));return}
  if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
@@ -126,7 +130,10 @@ async function scan(){
  })
  const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();if(!a)log('NWS alert check failed')}})
  const p=prefs.city?prefs:await point
- if(v===version&&p){areaName=p.city||'';areaState=p.state||''}
+ if(v===version&&p){
+  areaName=p.city||'';areaState=p.state||''
+  if(previewGps&&prefs.gps&&areaName)put('weatherPlace',[areaName,areaState].filter(Boolean).join(', '))
+ }
  if(v!==version)return
  let result=await api('news-agent',{city:p?.city||'',state:p?.state||''}).catch(()=>null)
  if(v!==version)return
