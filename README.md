@@ -1,5 +1,7 @@
 # Local Pulse
 
+Current version: **0.0.1** (development preview).
+
 Local Pulse is a mobile-first dashboard for U.S. local news, weather, alerts, and traffic. [Open the live app](https://local-pulse-public.freshbunch13.chatgpt.site).
 
 ## Run locally

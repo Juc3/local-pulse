@@ -1,0 +1,157 @@
+const $=id=>document.getElementById(id)
+const put=(id,t)=>$(id).textContent=t
+const stamp=t=>new Date(t).toLocaleString([],{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})
+const node=(tag,t,cls='')=>{let e=document.createElement(tag);e.textContent=t;e.className=cls;return e}
+let prefs={}
+try{prefs=JSON.parse(localStorage.getItem('localPulsePrefs'))||{}}catch{}
+const save=()=>{try{localStorage.setItem('localPulsePrefs',JSON.stringify(prefs))}catch{toast('Storage unavailable on this device')}}
+function toast(s){put('toast',s);$('toast').classList.add('show');setTimeout(()=>$('toast').classList.remove('show'),3000)}
+function log(s){if(!$('log').children.length)put('log','');$('log').prepend(node('div',stamp(Date.now())+' · '+s));if($('log').children.length>30)$('log').lastChild.remove()}
+let version=0,lookup=0,busy=false,next=0,filter='all',limit=30,source='',items=[],alerts=null,news=null,counts=new Map(),timer
+// Prefer the device setting for new installs without altering existing palettes.
+prefs.displayMode??='system';
+prefs.auto??=true;prefs.radius||=25;prefs.minutes||=15
+$('radius').value=prefs.radius;put('radiusValue',prefs.radius);$('auto').checked=!!prefs.auto
+const has=()=>Number.isFinite(prefs.lat)&&Number.isFinite(prefs.lon)
+async function api(route,more={}){
+ const {lat,lon,radius}=prefs
+ const res=await fetch('/api/'+route+'?'+new URLSearchParams({lat,lon,radius,...more}),{cache:'no-store',signal:AbortSignal.timeout(24000)})
+ if(!res.ok)throw Error('Unavailable')
+ return res.json()
+}
+function apply(place){
+ lookup++;put('statusBanner','');setLocationPanel(false);Object.assign(prefs,place);areaName=prefs.city||'';areaState=prefs.state||'';save()
+ put('locationName',place.gps?'Your current location':[place.city,place.state].filter(Boolean).join(', ')||place.place)
+ put('locationMeta',place.lat.toFixed(3)+', '+place.lon.toFixed(3));put('weatherPlace',$('locationName').textContent)
+ source='';$('query').value='';scan()
+}
+$('locationForm').onsubmit=async e=>{
+ e.preventDefault();let q=$('locationInput').value.trim();if(!q)return
+ let k=++lookup;put('statusBanner','Finding your location…')
+ try{let p=await api('place',{q});if(k===lookup)apply({...p,gps:false})}
+ catch{if(k===lookup){put('statusBanner','Could not find that place. Try a US city and state, or Locate me.');toast('Location unchanged')}}
+}
+$('gpsBtn').onclick=()=>{
+ if(!navigator.geolocation)return toast('Enter a city instead.')
+ let k=++lookup;put('gpsBtn','Locating…')
+ navigator.geolocation.getCurrentPosition(({coords:c})=>{put('gpsBtn','◎ Locate me');if(k===lookup)apply({lat:+c.latitude.toFixed(4),lon:+c.longitude.toFixed(4),city:'',state:'',gps:true})},()=>{put('gpsBtn','◎ Locate me');toast('Location unavailable. Enter a city instead.')},{timeout:12000})
+}
+$('radius').oninput=e=>{put('radiusValue',e.target.value)}
+$('radius').onchange=e=>{prefs.radius=+e.target.value;save();source='';if(has()){clearTimeout(timer);timer=setTimeout(scan,350)}}
+function list(){
+ let el=$('list');el.replaceChildren()
+ for(let [name,n] of [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]))){
+  if(!name.toLowerCase().includes($('query').value.toLowerCase()))continue
+  let row=node('div',''),b=node('button',name+' · '+n+(n===1?' headline':' headlines'))
+  b.disabled=!n;b.onclick=()=>{$('settings').close();source=name;document.querySelector('[data-filter=all]').click();$('feed').scrollIntoView({block:'start'})}
+  row.append(b);el.append(row)
+ }
+ if(!el.children.length)el.textContent='No matching sources.'
+}
+$('query').oninput=list
+function render(){
+ view()
+ let feed=$('feed');feed.replaceChildren()
+ if(!has()){feed.append(node('div','Set your location to start News Scout.','status-banner'));return}
+ if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
+ let rows=[...(alerts||[]),...items].filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
+ for(let x of rows.slice(0,limit)){
+  let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),div=node('div',''),h=node('h3',''),a=node('button',x.title,'headline-action')
+  a.type='button';a.onclick=()=>openStory(x);card.onclick=e=>{if(!e.target.closest('button')&&!getSelection()?.toString())openStory(x)}
+  if(x.image){let pic=node('img','');pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer';pic.onerror=()=>pic.remove();pic.src=x.image;div.append(pic)}
+  h.append(a);div.append(node('div',({public:'Public info',alerts:'NWS weather alert'})[x.category]||x.category,'card-kicker'),h)
+  if(x.body)div.append(node('p',x.body.slice(0,440)))
+  div.append(node('div',x.source+' · '+stamp(x.time)+(x.expires?' · Expires '+stamp(x.expires):''),'feed-meta'));card.append(div);feed.append(card)
+ }
+ if(rows.length>limit){let b=node('button','Show more headlines');b.id='more';b.onclick=()=>{limit+=30;render()};feed.append(b)}
+ if(!rows.length)feed.append(node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Headlines unavailable.','status-banner'))
+}
+document.querySelectorAll('.filter[data-filter]').forEach(b=>b.onclick=()=>{
+ let selected=b.id==='alertBtn'&&filter==='alerts'?document.querySelector('[data-filter=all]'):b
+ document.querySelectorAll('[data-filter]').forEach(x=>{x.classList.toggle('active',x===selected);x.setAttribute('aria-pressed',x===selected)})
+ limit=30;filter=selected.dataset.filter;if(filter!=='all')source='';render();window.scrollTo(0,0)
+})
+function stats(){
+ counts=new Map((news?.outlets||[]).map(x=>[x.name,0]));for(let x of items)counts.set(x.source,(counts.get(x.source)||0)+1)
+ if(source&&!counts.get(source)&&!busy)source=''
+ put('sources',counts.size);put('towns',news?.towns.length||0);put('stories',items.length);put('directory','Sources found · '+counts.size);list()
+}
+let lastArea=''
+const region={kait:'KAIT 8',jrn:'Jonesboro Right Now',nea:'NEA Report'}
+function localArea(){
+ let d=Math.PI/180
+ return Math.hypot((prefs.lat-35.8423)*69,(prefs.lon+90.7043)*69*Math.cos(35.8423*d))<=prefs.radius||prefs.city==='Jonesboro'&&/^(AR|Arkansas)$/i.test(prefs.state)
+}
+async function scan(){
+ if(!has())return toast('Choose your location first.')
+ let v=++version;busy=true;next=0;limit=30;alerts=null
+ const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
+ const cachedRows=lastArea===key?items:[]
+ lastArea=key
+ const providers=localArea()?Object.entries(region):[]
+ let area=null,received=[],done=0
+ function update(final=false){
+  if(v!==version)return
+  const seen=new Set()
+  const fresh=[...received,...(area?.items||[])]
+  items=[...fresh,...cachedRows.filter(x=>Date.now()-x.time<86400000*7)].filter(x=>{
+   const k=x.title.toLowerCase().replace(/[^a-z0-9]/g,'')
+   if(seen.has(k))return false
+   seen.add(k);return true
+  }).sort((a,b)=>b.time-a.time).slice(0,600)
+  news={outlets:[...providers.map(([,name])=>({name})),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success,warnings:[...(area?.warnings||[])]}
+  if(final&&!fresh.length&&items.length)news.warnings.push('Showing previously loaded headlines.')
+  stats();render()
+  put('summary',items.length?items.length+' headlines from '+[...counts.values()].filter(Boolean).length+' sources.'+(final?'':' Checking more sources…'):final?(news.success?'No recent matches.':'No feeds responded. Try again shortly.'):'Checking nearby publishers…')
+ }
+ update()
+ const direct=providers.map(async([id,name])=>{
+  let d=await fetch('/api/publisher?id='+id,{signal:AbortSignal.timeout(8500),cache:'no-store'}).then(r=>r.ok?r.json():null).catch(()=>null)
+  if(v!==version)return
+  if(d)received.push(...d.items)
+  log(name+(d?' · '+d.items.length+' headlines':' · unavailable'))
+  update()
+ })
+ $('run').disabled=true;put('run','Scanning…');put('summary','Finding nearby towns, publishers and stories…');log('Scan started · '+prefs.radius+' mi')
+ currentF=null;put('temperature','--°');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','National Weather Service')
+ const point=api('point').catch(()=>null)
+ const weather=point.then(async p=>{
+  let w=p?.hourly?await api('weather',{hourly:p.hourly}).catch(()=>null):null
+  if(v!==version)return
+  if(!w)w=await api('backup').catch(()=>null)
+  if(v!==version)return
+  if(!w){put('weatherCondition','Forecast unavailable');log('Forecast unavailable');return}
+  currentF=w.temperatureUnit==='C'?w.temperature*1.8+32:w.temperature;put('temperature',temp(currentF));put('weatherCondition',w.shortForecast);put('weatherDetail',(w.backup?'Current · Wind ':'Hourly forecast · Wind ')+w.windSpeed+' '+(w.windDirection||''));put('weatherUpdated',(w.backup?'Open-Meteo · ':'National Weather Service · ')+stamp(Date.now()))
+  put('weatherIcon',/thunder/i.test(w.shortForecast)?'⛈':/snow|ice/i.test(w.shortForecast)?'❄':/rain|shower/i.test(w.shortForecast)?'🌧':/cloud/i.test(w.shortForecast)?'☁':w.isDaytime?'☀':'☾')
+ })
+ const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();if(!a)log('NWS alert check failed')}})
+ const p=prefs.city?prefs:await point
+ if(v===version&&p){areaName=p.city||'';areaState=p.state||''}
+ if(v!==version)return
+ let result=await api('news-agent',{city:p?.city||'',state:p?.state||''}).catch(()=>null)
+ if(v!==version)return
+ area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}
+ update()
+ await Promise.all([...direct,weather,check]);if(v!==version)return
+ update(true);log($('summary').textContent);news.warnings.forEach(log)
+ busy=false;if(crashMap&&filter==='traffic')refreshPins();put('last','Last scan · '+stamp(Date.now()));put('run','Run scout now');$('run').disabled=false;render();schedule()
+}
+$('run').onclick=()=>{if(!busy)scan()}
+function tick(){
+ let remaining=next-Date.now()
+ if(prefs.auto&&next&&remaining<=0&&!busy&&!document.hidden){scan();return}
+ let seconds=Math.max(0,Math.ceil(remaining/1000))
+ put('clock',!prefs.auto?'Auto refresh is off':busy?'Scanning…':!has()?'Choose a location':'Next scan in '+Math.floor(seconds/60)+':'+String(seconds%60).padStart(2,'0'))
+ $('bar').value=next?Math.min(1,Math.max(0,1-remaining/(prefs.minutes*60000))):0
+}
+function schedule(){next=prefs.auto&&has()&&!busy?Date.now()+prefs.minutes*60000:0;tick()}
+function highlight(){let custom=![1,5,15,30,60].includes(prefs.minutes)
+ for(let b of $('chips').children)b.setAttribute('aria-pressed',+b.value===(custom?0:prefs.minutes))
+ $('chips').lastElementChild.textContent=custom?'Custom · '+prefs.minutes+' min':'Custom'
+}
+function interval(m){if(!Number.isInteger(m)||m<1||m>1440)return toast('Choose 1 minute to 24 hours.');prefs.minutes=m;save();$('custom').hidden=true;highlight();schedule()}
+for(let b of $('chips').children)b.onclick=()=>{if(+b.value)interval(+b.value);else $('custom').hidden=!$('custom').hidden}
+$('custom').onsubmit=e=>{e.preventDefault();interval(+$('amount').value*+$('unit').value)}
+$('auto').onchange=e=>{prefs.auto=e.target.checked;save();schedule();log(prefs.auto?'Auto refresh enabled':'Auto refresh off')}
+highlight();setInterval(tick,1000);document.addEventListener('visibilitychange',tick)
+

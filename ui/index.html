@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+  <meta name="theme-color" content="#101827">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Local Pulse">
+  <meta name="description" content="Your local information dashboard.">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="styles.css">
+  <title>Local Pulse</title>
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"></head>
+<body>
+  <div id="pull" role="status"><svg width="42" height="42" viewBox="0 0 48 48" fill="none" stroke="#70f1db" stroke-width="2.5"><path d="M24 7v6M5 22v9m38-9v9M16 38v4m16-4v4"/><circle cx="24" cy="6" r="3" fill="#70f1db"/><rect x="9" y="13" width="30" height="25" rx="9" fill="#0e2031"/><path d="M17 22v5m14-5v5m-11 4h8"/></svg><span id="pullText">Scouting for new reports</span></div><div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+
+        <div><div class="brand-name">LOCAL PULSE <b>//</b></div><div class="brand-sub">YOUR COMMUNITY, IN THE KNOW</div></div>
+      </div>
+      <button class="icon-button filter" id="alertBtn" data-filter="alerts" aria-label="Weather alerts" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 18h18l-2-4V9a7 7 0 0 0-14 0v5zM10 21h4"/></svg></button>
+    <button id="settingsBtn" aria-label="Settings">☰</button></header>
+<div class="strip"><button id="pickArea" aria-controls="locationPanel" aria-expanded="true">Choose location</button><button id="forecastBtn" aria-haspopup="dialog" aria-controls="weather" aria-label="Weather radar and weekly forecast"><span id="weatherIcon">☁</span> Weather <span id="temperature"></span><span aria-hidden="true">›</span></button></div>
+<dialog id="settings" class="page"><div class="line"><h1>Settings</h1><button class="done">Done</button></div>
+<h2>Location</h2><button id="settingsArea" type="button">Change location</button>
+<h2>Appearance</h2><label class="line">Display <select id="displayMode"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<h2>Signal colors</h2><div id="themes"></div>
+<details id="fontPicker"><summary>Headline fonts · 10 previews</summary><p>Tap a sample to apply it. Nothing is downloaded for previews until you open this list.</p><div id="fonts"></div></details>
+<label class="line">Temperature <select id="tempUnit"><option value="F">Fahrenheit</option><option value="C">Celsius</option></select></label>
+<label class="line">Headline size <select id="size"><option value="1">Standard</option><option value="1.18">Large</option><option value="1.35">Extra large</option></select></label>
+<label class="line">Compact feed <input id="compact" type="checkbox"></label>
+<label class="line">Reduce motion <input id="motion" type="checkbox"></label><details id="options"><summary>Auto refresh &amp; sources</summary><section class="scout">
+ <div class="line"><div class="line"><i id="beacon"></i><div><div class="eyebrow">IN-APP AGENT</div><h2>News scout</h2></div></div>
+ <label class="line"><input type="checkbox" role="switch" id="auto">Auto refresh</label></div>
+ <p id="summary" aria-live="polite">Set a location to find nearby communities, news outlets and headlines.</p>
+ <div class="line"><progress id="bar" value="0" max="1"></progress><span id="clock">Auto refresh is off</span></div>
+ <div class="stats"><div><b id="sources">0</b>Sources found</div><div><b id="towns">0</b>Communities</div><div><b id="stories">0</b>Headlines</div></div>
+
+ <div class="eyebrow">REFRESH EVERY</div>
+ <div id="chips"><button value="1">1 min</button><button value="5">5 min</button><button value="15">15 min</button><button value="30">30 min</button><button value="60">1 hr</button><button value="0">Custom</button></div>
+ <form id="custom" hidden><input type="number" id="amount" min="1" max="1440" required value="10" aria-label="Interval"><select id="unit" aria-label="Units"><option value="1">minutes</option><option value="60">hours</option></select><button>Apply</button></form>
+ <div class="line"><span id="last">Not run yet</span><button id="run">Refresh now</button></div>
+ <details><summary id="directory">Sources found</summary><input id="query" placeholder="Search sources" aria-label="Search sources"><div id="list"></div></details>
+ <details><summary>Refresh history</summary><div id="log">No scans yet.</div></details>
+</section>
+</details><button id="reset">Reset appearance</button>
+<p>Changes save on this device. Refresh runs while Local Pulse is open.</p></dialog>
+<dialog id="weather" class="page"><div class="line"><h1>Weather radar</h1><button class="done">Done</button></div><p id="weatherPlace"></p><section id="weatherCard"><b id="weatherCondition">Updating…</b><span id="weatherDetail"></span><small id="weatherUpdated"></small></section><button hidden id="radarNotice">Street map incomplete · Retry</button><div id="radar"></div><div class="line"><button id="play">Play</button><input type="range" aria-label="Radar time" id="frames" min="0" max="0"><span id="frameTime"></span></div>
+<fieldset id="radarLayers"><legend>Map layers and playback</legend>
+<label><input type="checkbox" id="radarPrecip" checked> Precipitation</label>
+<label><input type="checkbox" id="radarRoads" checked> Street map</label>
+<label>Radar opacity <input type="range" min="20" max="100" value="78" id="radarOpacity"></label>
+<label>Playback speed <select id="radarSpeed"><option value="650">Fast</option><option value="1000" selected>Normal</option><option value="1700">Slow</option></select></label>
+</fieldset>
+<p id="radarStatus" role="status"></p><a href="https://radar.weather.gov/" target="_blank" rel="noopener">National Weather Service radar</a><h2>Seven-day forecast</h2><p id="outlook"></p><div id="week"></div><p>Forecast by <a href="https://open-meteo.com/">Open-Meteo</a> · Radar by <a href="https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/">Iowa State IEM</a></p></dialog>
+
+    <main>
+      <section id="locationPanel" class="location-card">
+        <div class="eyebrow">YOUR LOCAL AREA</div>
+        <div class="location-row">
+          <div><h1 id="locationName">Choose your location</h1><p id="locationMeta">Set a city or share your location</p></div>
+          <button class="gps-button" id="gpsBtn">◎ Locate me</button>
+        </div>
+        <form id="locationForm" class="location-form">
+          <input id="locationInput" type="text" placeholder="City, state or ZIP code" autocomplete="off" aria-label="City, state or ZIP code">
+          <button type="submit">Set</button>
+        </form>
+        <div id="statusBanner" role="status"></div>
+        <div class="radius-row"><label for="radius">Search radius</label><strong><span id="radiusValue">25</span> miles</strong></div>
+        <input id="radius" class="range" type="range" min="1" max="200" step="1" value="25">
+        <div class="range-labels"><span>1 mi</span><span>200 mi</span></div>
+      </section>
+
+
+
+      <section class="section-head" hidden>
+        <div><div class="eyebrow">THE LATEST</div><h2 id="feedTitle"></h2></div>
+        <span class="live-pill"><i></i> NEWEST FIRST</span>
+      </section>
+
+      <nav class="filters" aria-label="Feed categories">
+        <button class="filter active" data-filter="all">All</button>
+        <button class="filter" data-filter="news">News</button>
+        <button class="filter" data-filter="government">Government</button>
+        <button class="filter" data-filter="traffic">Traffic</button>
+      </nav>
+
+      <section id="gov" hidden class="pair"><button id="vote">Register to vote</button><button id="contact">Contact</button></section>
+<dialog id="drawer"><div class="line"><h2 id="drawerTitle"></h2><button id="closeDrawer" aria-label="Close menu">Close</button></div><div id="drawerContent"></div></dialog>
+<section id="traffic" hidden>
+ <div class="pair"><button id="roadBtn" aria-pressed="true" aria-controls="roads">Live traffic</button><button id="crashBtn" aria-pressed="false" aria-controls="crashes">Crash maps</button></div>
+ <div id="roads" class="panel">
+  <h2>Live traffic map</h2>
+  <p>Current slowdowns and incidents where Waze has coverage.</p>
+  <div id="trafficMap" aria-label="Live traffic map"></div>
+  <p id="trafficMapStatus" role="status">Choose a location to load live traffic.</p>
+  <button id="trafficRetry" type="button" hidden>Reload traffic map</button>
+ </div>
+ <div id="crashes" hidden class="panel">
+ <div class="eyebrow">Driver awareness</div><h2>Reported crashes</h2>
+ <p>Purple dots mark reported intersections. Coverage depends on local reporting and does not measure risk per driver.</p>
+ <button id="showMap">Show crash maps</button>
+ <div hidden id="mapArea">
+ <div class="pair"><button id="quarter" aria-pressed="true">3 months</button><button id="year">Year to date</button></div>
+ <button hidden id="mapNotice">Street map incomplete · Retry</button><div id="map" aria-label="Crash locations"></div><div id="mapCount" role="status"></div>
+ <div id="places"></div>
+ <p>Dates refer to the crash when confirmed, otherwise the article. Locations are approximate. Records without a reliable intersection are omitted.</p>
+ </div></div>
+ <h2>Traffic reports</h2>
+</section>
+<div id="feed" class="feed">
+        <article class="feed-card welcome-card">
+          <div class="card-icon">⌖</div><div><div class="card-kicker">GET STARTED</div><h3>Your area, all in one place.</h3><p>Set your location or use Locate me. Local Pulse will load official weather and active weather alerts. Additional local news, government, traffic and public-information sources can be connected as the project grows.</p></div>
+        </article>
+      </div>
+
+      <section class="sources-note">
+        <div class="eyebrow">SOURCE TRANSPARENCY</div>
+        <p>NWS forecasts and alerts cover your selected point. The radius selects communities and outlets, not exact story locations. In the Jonesboro area, regional publishers also supply stories directly. News Scout samples nearby and large towns and outlet sites using Wikidata and Google News. Categories use keywords. Check official sources for emergencies.</p><p>Backup weather by <a style="color:inherit" href="https://open-meteo.com/">Open-Meteo</a>. Search uses <a style="color:inherit" href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</a>. Your chosen area is saved on this device and sent to the app server for lookups. Auto refresh runs while the app is open.</p>
+      </section>
+    </main>
+    <footer><span>LOCAL PULSE</span><span>Built for your community</span></footer>
+  </div>
+  <dialog id="reader" class="page" aria-labelledby="articleTitle">
+  <div class="reader-top line"><span>LOCAL PULSE</span><button class="done">Back to feed</button></div>
+  <article><div id="articlePicture"></div><div class="reader-copy"><h1 id="articleTitle"></h1>
+  <p id="articleCredit"></p><p id="articleStatus" role="status"></p><div id="articleText"></div></div></article>
+  <div class="reader-actions"><button id="reactBtn" type="button" aria-controls="reactions" aria-expanded="false">♡ React</button>
+  <div id="reactions" role="group" aria-label="Story reactions" hidden></div></div>
+</dialog>
+<div id="toast" class="toast" role="status"></div>
+  <script src="leaflet.js"></script><script src="app.js"></script><script src="maps.js"></script><script src="reader.js"></script><script src="views.js"></script>
+</body>
+</html>
