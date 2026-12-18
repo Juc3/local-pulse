@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import worker,{miles,parse,merge} from './dist/server/index.js'
+import worker,{miles,parse,merge,localEvents} from './dist/server/index.js'
 assert(miles(35,-90,36,-90)>69)
 assert(miles(35,-90,35,-90)===0)
 const rss='<rss><channel><item><title>Jonesboro Road closures &amp; detours - Radio</title><link>https://news.google.com/story</link><source url="https://example.org">Radio</source><pubDate>Fri, 18 Dec 2026 05:00:00 GMT</pubDate></item></channel></rss>'
@@ -75,3 +75,54 @@ global.fetch=async url=>{
 assert.equal((await get('/api/tiles/iem-'+stamp+'/7/31/50.png')).status,200)
 assert.equal((await get('/api/tiles/iem-200001010000/7/31/50.png')).status,400)
 console.log('Reader, typography, navigation and archived radar checks passed')
+
+global.fetch=async url=>{
+ if(String(url).includes('tourjonesboro.com'))return Response.json({events:[
+  {title:'Fixture music',status:'publish',utc_start_date:'2026-12-19 23:30:00',venue:{city:'Jonesboro',venue:'Fixture hall'},categories:[{name:'Live Music'}],url:'https://tourjonesboro.com/event/fixture/'},
+  {title:'Basketball wrong listing',status:'publish',utc_start_date:'2026-12-19 23:30:00',venue:{city:'Jonesboro'},categories:[{name:'Sports'}],url:'https://tourjonesboro.com/event/wrong-sports/'}
+ ]})
+ throw Error('Sports feed not available in fixture')
+}
+const eventTest=await localEvents(35.8423,-90.7043,25,Date.parse('2026-12-18T21:00:00Z'))
+assert(eventTest.limited)
+assert(eventTest.events.some(e=>e.type==='music'&&e.zone==='local'&&e.title==='Fixture music'))
+assert(eventTest.events.some(e=>e.type==='sports'&&e.zone==='local'&&e.title.includes('Georgia Southern')&&e.start===Date.parse('2026-12-19T20:00:00Z')))
+assert(eventTest.events.some(e=>e.type==='sports'&&e.zone==='drive'&&e.city==='Memphis, TN'))
+assert(eventTest.events.some(e=>e.type==='opening'&&e.city==='Paragould, AR'&&e.start===undefined))
+assert(!eventTest.events.some(e=>e.title==='Basketball wrong listing'))
+const eventFuture=await localEvents(35.8423,-90.7043,25,Date.parse('2027-02-20T21:00:00Z'))
+assert.equal(eventFuture.events.length,0)
+assert.equal((await get('/api/local-events?lat=35.84&lon=-90.70&radius=201')).status,400)
+console.log('Event sources, home sports times, radius, and expiry checks passed')
+const appReq=p=>new Request('https://local.test'+p+query)
+let providerCalls=0
+global.fetch=async()=>{providerCalls++;throw Error('Unexpected Google request')}
+assert.deepEqual(await (await worker.fetch(appReq('/api/restaurant-status'),{})).json(),{connected:false})
+assert.equal((await worker.fetch(appReq('/api/restaurant-ratings'),{})).status,503)
+assert.equal(providerCalls,0)
+const placeEnv={GOOGLE_PLACES_ENABLED:'true',GOOGLE_PLACES_API_KEY:'test-key-not-a-real-google-key'}
+global.fetch=async(url,init)=>{
+ providerCalls++
+ assert.match(String(url),/^https:\/\/places\.googleapis\.com\/v1\//)
+ assert.equal(init.headers['X-Goog-Api-Key'],placeEnv.GOOGLE_PLACES_API_KEY)
+ if(init.method==='POST'){
+  assert.equal(JSON.parse(init.body).locationRestriction.circle.radius,25*1609.344)
+  return Response.json({places:[
+   {displayName:{text:'Fixture Tiny'},id:'smallplace',businessStatus:'OPERATIONAL',rating:5,userRatingCount:3},
+   {displayName:{text:'Fixture B'},id:'bfixture',businessStatus:'OPERATIONAL',rating:4.5,userRatingCount:120},
+   {displayName:{text:'Fixture A'},id:'afixture',businessStatus:'OPERATIONAL',rating:4.7,userRatingCount:80}
+  ]})
+ }
+ return Response.json({reviews:[
+  {originalText:{text:'Fixture review'},rating:5,googleMapsUri:'https://www.google.com/maps/reviews/data=test',authorAttribution:{displayName:'Fixture author'}},
+  {text:{text:'Should not display'}},
+  {text:{text:'Should not display either'},googleMapsUri:'https://bad.invalid/maps/review',authorAttribution:{displayName:'Fixture'}}
+ ]})
+}
+const ratingRes=await worker.fetch(appReq('/api/restaurant-ratings'),placeEnv)
+assert.equal(ratingRes.headers.get('Cache-Control'),'no-store')
+assert.deepEqual((await ratingRes.json()).places.map(p=>p.name),['Fixture A','Fixture B'])
+const reviewRes=await worker.fetch(new Request('https://local.test/api/restaurant-reviews'+query+'&id=afixture'),placeEnv)
+assert.deepEqual((await reviewRes.json()).reviews.map(r=>r.author),['Fixture author'])
+assert.equal(providerCalls,2)
+console.log('Restaurant controls, ranking cutoff, attribution, and disabled-provider tests passed')

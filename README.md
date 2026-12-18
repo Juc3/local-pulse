@@ -1,6 +1,6 @@
 # Local Pulse
 
-Current version: **0.0.1** (development preview).
+Current version: **0.0.2** (development preview).
 
 Local Pulse is a mobile-first dashboard for U.S. local news, weather, alerts, and traffic. [Open the live app](https://local-pulse-public.freshbunch13.chatgpt.site).
 
@@ -23,3 +23,8 @@ Open http://127.0.0.1:3000. Use `npm run build` again after changes before resta
 GitHub hosts the source, not the live app. The live-data endpoints require a Worker-compatible runtime or the included Node.js development server; this is not a standalone GitHub Pages build.
 
 Weather and alert coverage can vary. The traffic view embeds Waze reports rather than ranking congestion. The crash map is a partial news sample, not a complete crash record. The in-app reader shows what publishers make available in their feeds; some articles only have excerpts. Use official sources for urgent information.
+
+## Development previews
+
+In a local development session, use `/?eventsPreview=1` for Events, `/?readerPreview=quiet` for Quiet Read, or `/?weatherPreview=radar-first` for Radar First. Append `&previewArea=live` to opt in to site location permission with these previews. The Events starter coverage is Northeast Arkansas and Memphis; linked event times can change.
+Restaurant opening announcements work without Google. Top Rated and reviews are off by default and show a disconnected state. Do not commit API keys; a fully configured deployment must apply Google Maps Platform attribution and policy requirements.
