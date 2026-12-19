@@ -1,21 +1,29 @@
 // Published station directories + Census place centroids. Never fetch a visitor-supplied URL.
 const marketCityKey=x=>placeWords(x).replace(/^(?:city|town|village|municipality) of /,'').replace(/^st /,'saint ').replace(/ /g,'')
 const marketGroupByOwner=new Set(['Gray','Nexstar','TEGNA','Hearst','CBS','NPG','Public radio','Independent','Scripps','Hubbard','Sinclair'])
-function nearbyBroadcasters(lat,lon,radius,city){
- const current=marketCityKey(city)
- const sorted=broadcastNewsDirectory.map(row=>({row,dist:miles(lat,lon,row[2],row[3]),exact:!!current&&current===marketCityKey(row[0])}))
-   .filter(x=>marketGroupByOwner.has(x.row[6]))
-   .filter(x=>x.dist<=Math.min(radius,60)||(x.exact&&x.dist<=25))
-   .sort((a,b)=>(b.exact-a.exact)||(a.dist-b.dist)||a.row[4].localeCompare(b.row[4]))
- const seen=new Set(), picks=[]
- for(const x of sorted){
-  const key=new URL(x.row[5]).hostname.replace(/^www\./,'')
-  if(!seen.has(key)){seen.add(key);picks.push(x)}
+function nearbyBroadcasters(lat,lon,radius,city,state){
+ const current=marketCityKey(city), selected=placeWords(state)
+ const stateCode=stateLabels.find(([code,name])=>[placeWords(code),placeWords(name)].includes(selected))?.[0]||''
+ const seen=new Set(), direct=[], extended=[]
+ const configured=broadcastNewsDirectory.map(row=>{
+  const dist=miles(lat,lon,row[2],row[3]), exact=!!current&&current===marketCityKey(row[0])
+  const declared=!!current&&!!stateCode&&stateCode===row[1]&&Array.isArray(row[9])&&row[9].includes(current)
+  return {row,dist,exact,declared}
+ }).filter(x=>marketGroupByOwner.has(x.row[6])).sort((a,b)=>(b.declared-a.declared)||(b.exact-a.exact)||(a.dist-b.dist)||a.row[4].localeCompare(b.row[4]))
+ for(const x of configured){
+  const primary=x.dist<=Math.min(radius,60)||(x.exact&&x.dist<=25)||(x.declared&&x.dist<=90)
+  // This wider scan discovers sources only. It never expands what counts as a local story.
+  const regional=!!current&&!!stateCode&&x.row[1]===stateCode&&x.dist<=Math.min(80,Math.max(45,radius+35))
+  if(!primary&&!regional)continue
+  const domain=new URL(x.row[5]).hostname.replace(/^www\./,'')
+  if(seen.has(domain))continue
+  seen.add(domain);(primary?direct:extended).push({...x,sourceOnly:!primary})
  }
- const first=picks[0]
- // Prefer an independent group as the second attempt where one covers the same area.
- if(first){const i=picks.findIndex((x,n)=>n>0&&x.row[6]!==first.row[6]&&x.dist<=Math.max(10,first.dist+15));if(i>1)picks.splice(1,0,...picks.splice(i,1))}
- return picks.slice(0,5)
+ function independent(picks){
+  if(picks.length>2){const other=picks.findIndex((x,i)=>i>0&&x.row[6]!==picks[0].row[6]);if(other>1)picks.splice(1,0,...picks.splice(other,1))}
+  return picks
+ }
+ return [...independent(direct).slice(0,4),...independent(extended).slice(0,direct.length>=2?1:2)]
 }
 function broadcastTarget(url,ownerHost){
  try{
@@ -64,7 +72,7 @@ async function readBroadcastSource(x,requestedCity,requestedState){
   const stateName=stateLabels.find(([code])=>code===state)?.[1]||state
   const selectedState=placeWords(requestedState)
   const sameState=!selectedState||[placeWords(state),placeWords(stateName)].includes(selectedState)
-  const sameMarket=sameState&&(x.exact||(!requestedCity&&x.dist<=8))
+  const sameMarket=sameState&&!x.sourceOnly&&(x.exact||(!requestedCity&&x.dist<=8))
   const titles=sameMarket?[market,requestedCity].filter(Boolean):[requestedCity].filter(Boolean)
   const items=parse(result.xml,name).filter(row=>{
    const link=broadcastTarget(row.url,host), body=row.body||''
@@ -72,7 +80,7 @@ async function readBroadcastSource(x,requestedCity,requestedState){
    if(/\b(?:sponsored content|paid advertisement)\b/i.test(row.title)||/\/(?:national|world|international|entertainment)(?:[/-]|$)/i.test(link.pathname))return false
    if(sameMarket&&(localFeed||/\/(?:local-news|local|community)(?:[/-]|$)/i.test(link.pathname)))return true
    return !!titles.length&&localStoryEvidence({...row,title:row.title+(body?' · '+body:'')},titles,requestedCity||market,requestedState||stateName)
-  }).slice(0,28)
+  }).slice(0,28).map(row=>host.endsWith('.gov')?{...row,category:'public'}:row)
   if(items.length)return {name,status:'connected',items}
   // A reachable feed with no qualifying stories is distinct from a transport failure.
   if(localFeed)return {name,status:'empty',items:[]}
@@ -80,7 +88,7 @@ async function readBroadcastSource(x,requestedCity,requestedState){
  return {name,status:'empty',items:[]}
 }
 async function broadcastPublisherNews(lat,lon,radius,city,state){
- const candidates=nearbyBroadcasters(lat,lon,radius,city)
+ const candidates=nearbyBroadcasters(lat,lon,radius,city,state)
  const outcomes=await Promise.all(candidates.map(x=>readBroadcastSource(x,city,state).catch(()=>({name:x.row[4],status:'unavailable',items:[]}))))
  const items=merge(outcomes.map(x=>x.items))
  return {items,outlets:outcomes.map(({name,status})=>({name,status})),success:!!items.length,warnings:[]}

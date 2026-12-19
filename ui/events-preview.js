@@ -43,7 +43,9 @@
  localSports.onclick=()=>switchMode('local-sports');mineSports.onclick=()=>switchMode('my-sports')
  mineSports.setAttribute('aria-controls',sportsPanel.id);sportNav.append(localSports,mineSports)
  const restaurantNav=mk('nav','','ev-filters ev-restaurant-nav');restaurantNav.setAttribute('aria-label','Restaurant filters');restaurantNav.hidden=true
- detail.append(head,locationLine,filterRow,restaurantNav,sportNav,summary,local,nearby,sportsPanel,details,refresh)
+ const content=mk('div','','ev-motion-surface')
+ content.append(head,locationLine,filterRow,restaurantNav,sportNav,summary,local,nearby,sportsPanel,details,refresh)
+ detail.append(content)
  if(fullAppPreview)pinInsideMainPage(detail)
  if(eventDock)detail.append(eventDock)
  let data=null,mode='weekend',job=0,sportMode='local-sports'

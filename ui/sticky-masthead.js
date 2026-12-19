@@ -78,7 +78,14 @@ function pinInsideMainPage(page){
   controls.set(id,copy);copy.classList.add('masthead-'+id)
   for(const attr of ['id','data-filter','aria-pressed','aria-controls','aria-expanded'])copy.removeAttribute(attr)
   if(id==='readingListBtn'){copy.hidden=false;copy.setAttribute('aria-controls','signalSaved')}
-  copy.onclick=()=>{
+  if(id==='alertBtn'){
+   copy.setAttribute('aria-expanded','false');copy.setAttribute('aria-controls','weatherAlertsPopover')
+  }
+  copy.onclick=e=>{
+   if(id==='alertBtn'){
+    document.dispatchEvent(new CustomEvent('pulse:alerts-open',{detail:{trigger:copy,keyboard:e.detail===0}}))
+    return
+   }
    if(id==='readingListBtn'){
     if(page.id==='signalSaved')page.scrollTo({top:0,behavior:'instant'})
     else document.dispatchEvent(new CustomEvent('pulse:reading-list-open',{detail:{page,trigger:copy}}))

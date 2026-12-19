@@ -169,12 +169,43 @@ function publishersFor(place){
  }
  return [...selected]
 }
+let headerWeatherReading=null
+function headerWeatherFromCurrent(data){
+ const x=data?.current
+ if(!Number.isFinite(x?.temperature_2m))throw Error('No weather reading')
+ const c=x.weather_code
+ const shortForecast=x.weather_label||(!Number.isFinite(c)?'Conditions unavailable':c===0?'Clear':c<=3?'Cloudy':c<=48?'Fog':c>=95?'Thunderstorms':(c>=71&&c<=77)||c===85||c===86?'Snow':'Rain')
+ return {temperature:x.temperature_2m,temperatureUnit:'F',shortForecast,isDaytime:x.is_day===1,
+  windSpeed:Number.isFinite(x.wind_speed_10m)?Math.round(x.wind_speed_10m)+' mph':'',
+  provider:data.provider||'Open-Meteo',forecastOnly:!!data.forecastOnly}
+}
+async function getHeaderWeather(v,point,place){
+ const q=new URLSearchParams({latitude:place.lat.toFixed(2),longitude:place.lon.toFixed(2),
+  current:'temperature_2m,wind_speed_10m,weather_code,is_day',temperature_unit:'fahrenheit',wind_speed_unit:'mph'})
+ const direct=fetch('https://api.open-meteo.com/v1/forecast?'+q,{cache:'no-store',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(4300)})
+  .then(r=>{if(!r.ok)throw Error('No direct weather');return r.json()}).then(headerWeatherFromCurrent)
+ const nws=point.then(async p=>{
+  if(v!==version||!p?.hourly)throw Error('No weather grid')
+  const x=await api('weather',{hourly:p.hourly})
+  if(!Number.isFinite(x?.temperature))throw Error('No NWS reading')
+  return {...x,provider:'National Weather Service',forecastOnly:true}
+ })
+ try{return await Promise.any([direct,nws])}catch{
+  if(v!==version)throw Error('Weather area changed')
+  return headerWeatherFromCurrent(await api('atmosphere',{provider:'nws'}))
+ }
+}
 async function scan(){
  if(!has())return toast('Choose your location first.')
  let v=++version;busy=true;next=0;limit=30;alerts=null
+ document.dispatchEvent(new CustomEvent('pulse:alerts-status',{detail:'checking'}))
  const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
  let diskRows=[]
- try{const x=JSON.parse(localStorage.getItem('localPulseLastLocalNewsQualifiedV2'));if(x?.key===key&&Array.isArray(x.items)&&Date.now()-x.at<86400000)diskRows=x.items}catch{}
+ try{
+  const areas=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
+  const x=(Array.isArray(areas)?areas.find(row=>row?.key===key):null)||JSON.parse(localStorage.getItem('localPulseLastLocalNewsQualifiedV2'))
+  if(x?.key===key&&Array.isArray(x.items)&&Date.now()-x.at<86400000)diskRows=x.items
+ }catch{}
  const cachedRows=lastArea===key&&items.length?items:diskRows
  newsFromCache=false
  lastArea=key
@@ -191,7 +222,12 @@ async function scan(){
   }).sort((a,b)=>b.time-a.time).slice(0,600)
   news={outlets:[...providers.map(([,name])=>({name})),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success||countyNews?.success||broadcastNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
   newsFromCache=!fresh.length&&items.length>0
-  if(final&&fresh.length)try{localStorage.setItem('localPulseLastLocalNewsQualifiedV2',JSON.stringify({key,at:Date.now(),items:items.slice(0,60)}))}catch{}
+  if(final&&fresh.length)try{
+   const saved=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
+   const row={key,at:Date.now(),items:items.slice(0,55)}
+   const rest=(Array.isArray(saved)?saved:[]).filter(x=>x&&x.key!==key&&Date.now()-x.at<86400000).slice(0,5)
+   localStorage.setItem('localPulseAreaNewsV1',JSON.stringify([row,...rest]))
+  }catch{}
   if(final&&newsFromCache)news.warnings.push('Showing previously loaded headlines.')
   stats();render()
   put('summary',items.length?items.length+' headlines from '+[...counts.values()].filter(Boolean).length+' sources.'+(final?'':' Checking more sources…'):final?(news.success?'No recent matches.':'No feeds responded. Try again shortly.'):'Checking nearby publishers…')
@@ -215,19 +251,30 @@ async function scan(){
   if(result?.outlets?.length)log('Verified broadcaster feeds · '+(result.items?.length||0)+' headlines')
  })
  $('run').disabled=true;put('run','Scanning…');put('summary','Finding nearby towns, publishers and stories…');log('Scan started · '+prefs.radius+' mi')
- currentF=null;put('temperature','--°');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','National Weather Service');document.dispatchEvent(new Event('pulse:local-weather'))
+ const place={lat:prefs.lat,lon:prefs.lon}
+ const headerKey=place.lat+','+place.lon
+ const prior=headerWeatherReading?.key===headerKey&&Date.now()-headerWeatherReading.at<1800000?headerWeatherReading:null
+ if(!prior){
+  currentF=null;put('temperature','…');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','')
+  document.dispatchEvent(new Event('pulse:local-weather'))
+ }
  const point=api('point').catch(()=>null)
- const weather=point.then(async p=>{
-  let w=p?.hourly?await api('weather',{hourly:p.hourly}).catch(()=>null):null
+ const weather=getHeaderWeather(v,point,place).then(w=>{
   if(v!==version)return
-  if(!w)w=await api('backup').catch(()=>null)
-  if(v!==version)return
-  if(!w||!Number.isFinite(w.temperature)){put('weatherCondition','Forecast unavailable');log('Forecast unavailable');document.dispatchEvent(new Event('pulse:local-weather'));return}
-  currentF=w.temperatureUnit==='C'?w.temperature*1.8+32:w.temperature;put('temperature',temp(currentF));put('weatherCondition',w.shortForecast);put('weatherDetail',(w.backup?'Current · Wind ':'Hourly forecast · Wind ')+w.windSpeed+' '+(w.windDirection||''));put('weatherUpdated',(w.backup?'Open-Meteo · ':'National Weather Service · ')+stamp(Date.now()))
+  currentF=w.temperatureUnit==='C'?w.temperature*1.8+32:w.temperature
+  headerWeatherReading={key:headerKey,at:Date.now()}
+  put('temperature',temp(currentF));put('weatherCondition',w.shortForecast)
+  put('weatherDetail',(w.forecastOnly?'Hourly forecast':'Current')+(w.windSpeed?' · Wind '+w.windSpeed+(w.windDirection?' '+w.windDirection:''):''))
+  put('weatherUpdated',w.provider+' · '+stamp(headerWeatherReading.at))
   put('weatherIcon',/thunder/i.test(w.shortForecast)?'⛈':/snow|ice/i.test(w.shortForecast)?'❄':/rain|shower/i.test(w.shortForecast)?'🌧':/cloud/i.test(w.shortForecast)?'☁':w.isDaytime?'☀':'☾')
   document.dispatchEvent(new Event('pulse:local-weather'))
+ }).catch(()=>{
+  if(v!==version)return
+  if(prior)put('weatherUpdated','Last reading · '+stamp(prior.at)+' · Could not refresh')
+  else{put('temperature','N/A');put('weatherCondition','Weather unavailable')}
+  log('Weather lookup unavailable');document.dispatchEvent(new Event('pulse:local-weather'))
  })
- const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();if(!a)log('NWS alert check failed')}})
+ const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();document.dispatchEvent(new CustomEvent('pulse:alerts-status',{detail:Array.isArray(a)?'ready':'unavailable'}));if(!a)log('NWS alert check failed')}})
  const p=prefs.city?prefs:await Promise.any([point,api('area-label')].map(p=>p.then(x=>{if(!x?.city)throw Error('Place label unavailable');return x}))).catch(()=>null)
  if(v===version&&p){
   areaName=p.city||'';areaState=p.state||''

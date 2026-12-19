@@ -1,0 +1,28 @@
+/* Motion is layered on top of the original app; it does not move layout boxes. */
+html.motion-b { --motion-ease:cubic-bezier(.16,.84,.24,1); }
+.motion-lab {
+  margin:0 0 1rem; padding:1rem; border:1px solid var(--line); border-radius:1.12rem;
+  background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 10%,var(--panel)),var(--panel));
+  box-shadow:0 12px 40px color-mix(in srgb,var(--head) 25%,transparent);
+}
+.motion-lab .motion-kicker { color:var(--accent); font-size:13px; font-weight:700; letter-spacing:.13em; text-transform:uppercase; margin:0 0 .3rem }
+.motion-lab h2 { font-size:1.35rem; font-weight:700; line-height:1.15; margin:.2rem 0 }
+.motion-lab p { margin:.35rem 0 .7rem; max-width:48ch }
+.motion-options { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:.4rem; }
+.motion-options button { min-width:0; min-height:44px; text-align:center; border:1px solid var(--line); border-radius:.7rem; color:var(--ink); background:var(--paper); font-weight:700; }
+.motion-options button[aria-pressed="true"] { background:var(--accent); color:var(--onaccent); border-color:transparent; }
+.motion-lab-output { color:var(--muted); font-size:14px; min-height:1.4em; display:block; margin-top:.6rem }
+/* A solid dock retains the theme color without blurring content on every moving frame. */
+html.motion-b.full-app-preview nav.filters {
+ backdrop-filter:none; -webkit-backdrop-filter:none;
+}
+html.motion-enabled.full-app-preview body:not(.reduce) #reader[open] > article,
+html.motion-enabled .filters .filter.active svg,
+html.motion-enabled dialog.reader-quick-take[open] .quick-take-sheet {
+ animation:none;
+}
+/* Accent line for the selected dock tab. */
+html.motion-enabled nav.filters > button.filter.active::after {
+ animation:motion-b-dock-mark 220ms cubic-bezier(.2,.75,.32,1) both;
+}
+@keyframes motion-b-dock-mark { from{opacity:.5;scale:.35 1} to{opacity:1;scale:1 1} }

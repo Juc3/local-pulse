@@ -954,3 +954,17 @@ assert(marketResult.outlets.some(x=>x.name==='KWCH'&&x.status==='unavailable'))
 assert(broadcastRequests.every(x=>!x.includes('news.google.com')))
 global.fetch=restoreBroadcast
 console.log('Broadcast discovery: non-preset city stays local during independent broadcaster failure')
+const priorMarketFetch=global.fetch
+global.fetch=async u=>{
+ const v=new URL(u)
+ const item=(title,id)=>'<item><title>'+title+'</title><link>https://'+v.hostname+'/article/'+id+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>'
+ if(v.hostname==='www.abc27.com')return new Response('<rss><channel>'+item('Lancaster County library expands hours','lancaster-pa')+item('Lancaster, California approves plans for new park','california')+item('Harrisburg approves school bond','harrisburg')+'</channel></rss>')
+ return new Response('Unavailable',{status:503})
+}
+const sharedMarket=await (await get('/api/news-agent?kind=broadcast-publishers&lat=40.04&lon=-76.305&radius=25&city=Lancaster&state=Pennsylvania')).json()
+assert.equal(sharedMarket.items.length,1)
+assert.equal(sharedMarket.items[0].title,'Lancaster County library expands hours')
+assert.equal(sharedMarket.items[0].source,'WHTM')
+assert.match(await (await get('/app.js')).text(),/localPulseAreaNewsV1/)
+global.fetch=priorMarketFetch
+console.log('Shared-market source beyond the radius retains only stories about the selected area')
