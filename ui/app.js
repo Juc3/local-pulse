@@ -128,7 +128,14 @@ function render(){
   feed.append(card)
  }
  if(rows.length>limit){let b=node('button','Show more headlines');b.id='more';b.onclick=()=>{limit+=30;render()};feed.append(b)}
- if(!rows.length)feed.append(node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Headlines unavailable.','status-banner'))
+ if(!rows.length){
+  const missing=!busy&&filter!=='alerts'&&!news?.success
+  const status=node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Location saved, but news sources didn’t respond.','status-banner')
+  feed.append(status)
+  if(missing){
+   const retry=node('button','Retry headlines','filter');retry.type='button';retry.onclick=()=>{if(!busy)void scan()};feed.append(retry)
+  }
+ }
 }
 document.querySelectorAll('.filter[data-filter]').forEach(b=>b.onclick=()=>{
  let selected=b.id==='alertBtn'&&filter==='alerts'?document.querySelector('[data-filter=all]'):b
@@ -141,10 +148,20 @@ function stats(){
  put('sources',counts.size);put('towns',news?.towns.length||0);put('stories',items.length);put('directory','Sources found · '+counts.size);list()
 }
 let lastArea=''
-const region={kait:'KAIT 8',jrn:'Jonesboro Right Now',nea:'NEA Report'}
-function localArea(){
- let d=Math.PI/180
- return Math.hypot((prefs.lat-35.8423)*69,(prefs.lon+90.7043)*69*Math.cos(35.8423*d))<=prefs.radius||prefs.city==='Jonesboro'&&/^(AR|Arkansas)$/i.test(prefs.state)
+const localPublisherAreas=[
+ {lat:35.8423,lon:-90.7043,city:'Jonesboro',states:['ar','arkansas'],feeds:{kait:'KAIT 8',jrn:'Jonesboro Right Now',nea:'NEA Report'}},
+ {lat:30.6280,lon:-96.3344,city:'College Station',states:['tx','texas'],feeds:{kbtx:'KBTX',wtaw:'WTAW'}},
+ {lat:35.7698,lon:-91.6400,city:'Batesville',states:['ar','arkansas'],feeds:{wrn:'White River Now'}}
+]
+function publishersFor(place){
+ const rad=Math.PI/180,selected=new Map()
+ for(const area of localPublisherAreas){
+  const dist=Math.hypot((place.lat-area.lat)*69,(place.lon-area.lon)*69*Math.cos(area.lat*rad))
+  const city=String(place.city||'').toLowerCase()
+  const exact=(city===area.city.toLowerCase()||area.city==='College Station'&&city==='bryan')&&area.states.includes(String(place.state||'').toLowerCase())
+  if(exact||dist<=Math.min(place.radius,50))for(const [id,label] of Object.entries(area.feeds))selected.set(id,label)
+ }
+ return [...selected]
 }
 async function scan(){
  if(!has())return toast('Choose your location first.')
@@ -152,7 +169,7 @@ async function scan(){
  const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
  const cachedRows=lastArea===key?items:[]
  lastArea=key
- const providers=localArea()?Object.entries(region):[]
+ const providers=publishersFor(prefs)
  let area=null,received=[],done=0
  function update(final=false){
   if(v!==version)return

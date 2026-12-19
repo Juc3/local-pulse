@@ -90,7 +90,10 @@ function feedText(input){
 const feeds={
  kait:['KAIT 8','https://www.kait8.com/arc/outboundfeeds/rss/category/news/?outputType=xml'],
  nea:['NEA Report','https://neareport.com/feed/'],
- jrn:['Jonesboro Right Now','https://jonesbororightnow.com/news/feed/']
+ jrn:['Jonesboro Right Now','https://jonesbororightnow.com/news/feed/'],
+ kbtx:['KBTX','https://www.kbtx.com/arc/outboundfeeds/rss/category/news/?outputType=xml'],
+ wtaw:['WTAW','https://wtaw.com/feed/'],
+ wrn:['White River Now','https://www.whiterivernow.com/feed/']
 }
 
 // Only public metadata from an exact, verified publisher article URL.

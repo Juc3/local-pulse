@@ -833,3 +833,29 @@ radarOut.onclick();assert.equal(radarLevel,9)
 radarMode.onclick();assert(!radarZoomFixture.touchZoom.enabled&&radarClasses.has('radar-page-scroll'))
 radarMode.onclick();assert(radarZoomFixture.touchZoom.enabled&&!radarClasses.has('radar-page-scroll'))
 console.log('Radar zoom responds to buttons and pinch mode; optional page scrolling releases map gestures')
+
+const localSourceJs=(await (await get('/app.js')).text())
+const localSourceFn=readerVm.runInNewContext(localSourceJs.slice(localSourceJs.indexOf('const localPublisherAreas='),localSourceJs.indexOf('async function scan()'))+';publishersFor')
+assert.equal(localSourceFn({lat:30.628,lon:-96.3344,radius:25,city:'College Station',state:'Texas'}).map(x=>x[0]).join(','),'kbtx,wtaw')
+assert.equal(localSourceFn({lat:30.67,lon:-96.37,radius:25,city:'',state:''}).map(x=>x[0]).join(','),'kbtx,wtaw')
+assert.equal(localSourceFn({lat:35.77,lon:-91.64,radius:25,city:'Batesville',state:'Arkansas'}).map(x=>x[0]).join(','),'wrn')
+assert.equal(localSourceFn({lat:35.15,lon:-90.05,radius:25,city:'Memphis',state:'Tennessee'}).length,0)
+assert.match(localSourceJs,/Location saved, but news sources didn’t respond/)
+assert.match(localSourceJs,/Retry headlines/)
+const restoreLocalRSS=global.fetch
+const localFetches=[]
+global.fetch=async (url)=>{
+ const source=new URL(url).hostname
+ localFetches.push(source)
+ return new Response('<rss><channel><item><title>City council holds public meeting</title><link>https://'+source+'/local/fixture</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
+}
+for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now']]){
+ const response=await get('/api/publisher?id='+id)
+ assert.equal(response.status,200)
+ const payload=await response.json()
+ assert.equal(payload.items[0].publisher,id)
+ assert.equal(payload.items[0].source,name)
+}
+global.fetch=restoreLocalRSS
+assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com')
+console.log('Named regional providers bypass the general news lookup and remain confined to their markets')
