@@ -84,20 +84,24 @@
  outline:none;
 }
 
-/* The category dot and label are one caption, directly under their photo. */
-.full-app-preview #feed .feed-card-with-photo {
- display:grid;
- grid-template-columns:clamp(88px,28%,160px) minmax(0,1fr);
- gap:.8rem;
- align-items:start;
+/* Preserve the original text flow: only the compact label joins the photo float. */
+.full-app-preview #feed .feed-card-with-photo .feed-photo-block {
+ float:left;
+ width:clamp(92px,28%,160px);
+ margin:0 14px 8px 0;
 }
-.full-app-preview #feed .feed-card-with-photo:is(:first-of-type) {grid-template-columns:minmax(0,1fr);gap:.42rem}
+.full-app-preview #feed .feed-card-with-photo:first-of-type .feed-photo-block {
+ float:none;
+ width:100%;
+ margin:0 0 8px;
+}
 .full-app-preview #feed .feed-card-with-photo .feed-photo-block img {
- display:block;width:100%;float:none;margin:0 0 .35rem;
+ display:block;width:100%;float:none;margin:0 0 .18rem;
 }
-.full-app-preview #feed .feed-card-with-photo .feed-photo-block .card-kicker {line-height:1.14}
-.full-app-preview #feed .feed-card-with-photo .feed-card-copy {min-width:0}
-.full-app-preview #feed .feed-card-with-photo .feed-card-copy h3 {margin-top:0}
+.full-app-preview #feed .feed-card-with-photo .feed-photo-block .card-kicker {
+ line-height:1.14;
+ margin:0;
+}
 
 /* The two Events filter tiers share pill shapes, but each group stays on one row. */
 .full-app-preview #eventsPreview .ev-filters.ev-icon-chips {

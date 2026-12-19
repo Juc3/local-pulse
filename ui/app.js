@@ -76,8 +76,8 @@ function render(){
    const media=node('div','','feed-photo-block'),pic=node('img','')
    pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer'
    pic.onerror=()=>{media.remove();card.classList.remove('feed-card-with-photo');div.prepend(kicker)}
-   card.classList.add('feed-card-with-photo');div.classList.add('feed-card-copy')
-   media.append(pic,kicker);card.append(media);pic.src=x.image;div.append(h)
+   card.classList.add('feed-card-with-photo')
+   media.append(pic,kicker);div.append(media);pic.src=x.image;div.append(h)
   }else{
    if(x.image){const pic=node('img','');pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer';pic.onerror=()=>pic.remove();pic.src=x.image;div.append(pic)}
    div.append(kicker,h)
