@@ -18,58 +18,8 @@
 .full-app-preview nav.filters > button.filter.active::after{
  inset:auto 39% 2px;height:2px;width:auto;background:var(--accent);
 }
-/* Story feedback begins on activation, never on touch-down or scroll. */
-.full-app-preview :is(#feed,#worldNews) .feed-card.is-opening-story {
- background:color-mix(in srgb,var(--paper) 90%,var(--accent));
- border-color:color-mix(in srgb,var(--clean-dock-line) 70%,var(--accent));
-}
-
-/* Spread story press paint in every feed. The card stays in its column. */
-.full-app-preview :is(#feed,#worldNews) .feed-card:has(.headline-action){
- position:relative;isolation:isolate;
-}
-.full-app-preview :is(#feed,#worldNews) .feed-card.is-opening-story:has(.headline-action){
- background:transparent;
-}
-.full-app-preview :is(#feed,#worldNews) .feed-card.is-opening-story:has(.headline-action)::before{
- --feed-edge-ink:color-mix(in srgb,var(--paper) 90%,var(--accent));
- content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;
- background:var(--feed-edge-ink);
- box-shadow:0 0 0 100vmax var(--feed-edge-ink);
- clip-path:inset(0 -100vmax);
-}
-/* Paint only: the divider spans the viewport without changing hit targets or row height. */
-.full-app-preview :is(#feed,#worldNews) .feed-card.is-opening-story:has(.headline-action)::after{
- content:"";position:absolute;inset:-1px 0 auto;height:1px;z-index:1;pointer-events:none;
- color:color-mix(in srgb,var(--ink) 65%,var(--line));background:currentColor;
- box-shadow:0 0 0 100vmax currentColor;
- clip-path:inset(0 calc((100% - 100vw) / 2));
-}
-.full-app-preview .section-head[hidden] ~ #feed .feed-card.is-opening-story:has(.headline-action):first-child::after{
- inset:auto 0 -1px;
-}
-@media (prefers-reduced-motion: no-preference){
- .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card.is-opening-story:has(.headline-action)::after{
-  animation:edge-feed-divider .12s cubic-bezier(.18,.72,.3,1) both;
- }
- .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card.is-opening-story:has(.headline-action)::before{
-  animation:edge-feed-press .12s ease-out both;
- }
-}
-@keyframes edge-feed-divider{
- from{clip-path:inset(0);opacity:.7}
- to{clip-path:inset(0 calc((100% - 100vw) / 2));opacity:1}
-}
-@keyframes edge-feed-press{from{opacity:.4}to{opacity:1}}
-
-/* Blend the press and opening instead of holding for a separate effect. */
+/* The feed stays still; the reader itself can fade in. */
 @media (prefers-reduced-motion: no-preference) {
- .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card {
-  transition:background-color .14s ease-out,border-color .14s ease-out;
- }
- .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card.is-opening-story {
-  transition-duration:.075s;
- }
  .full-app-preview body:not(.reduce) #reader[open] > article {
   animation:nightStoryEnter .17s cubic-bezier(.2,.75,.25,1) both;
  }
