@@ -803,3 +803,33 @@ sportCore.toggle('Memphis Grizzlies')
 assert.equal(mainRows.at(-1).length,0)
 assert.equal(mainQueries.length,1)
 console.log('Main Feed uses existing sports follows, removes duplicates, and clears unfollowed stories')
+
+const radarZoomSource=(await (await get('/maps.js')).text())
+assert.match(radarZoomSource,/touchZoom:true,dragging:true,zoomControl:false/)
+const radarZoomCss=(await (await get('/weather-radar-first.css')).text())
+assert(radarZoomCss.includes('#weather #radar.radar-map-interactive{touch-action:none}'))
+assert(radarZoomCss.includes('#weather #radar.radar-page-scroll{touch-action:pan-y;pointer-events:none}'))
+const radarClasses=new Set(),radarEvents={},radarButtons=[]
+const makeRadarControl=(tag,text='',cls='')=>{
+ const control={tag,textContent:text,cls,children:[],attrs:{},setAttribute(k,v){this.attrs[k]=v},append(...x){this.children.push(...x)},after(){},remove(){}}
+ if(tag==='button')radarButtons.push(control)
+ return control
+}
+const radarMapControl={id:'radar',before(){},classList:{toggle:(k,on)=>on?radarClasses.add(k):radarClasses.delete(k),remove:(...ks)=>ks.forEach(k=>radarClasses.delete(k))}}
+const gestures=()=>({enabled:false,enable(){this.enabled=true},disable(){this.enabled=false}})
+let radarLevel=8
+const radarZoomFixture={
+ getContainer:()=>radarMapControl,getZoom:()=>radarLevel,getMinZoom:()=>3,getMaxZoom:()=>10,
+ setZoom(level){radarLevel=level;radarEvents['zoomend zoomlevelschange']()},
+ on:(key,cb)=>{radarEvents[key]=cb},once:(key,cb)=>{radarEvents[key]=cb},
+ dragging:gestures(),touchZoom:gestures(),doubleClickZoom:gestures()
+}
+readerVm.runInNewContext(radarZoomSource.slice(radarZoomSource.indexOf('function installRadarZoom'),radarZoomSource.indexOf('function setupRadar(m)'))+';installRadarZoom(mapFixture)',{node:makeRadarControl,mapFixture:radarZoomFixture})
+assert(radarZoomFixture.touchZoom.enabled&&radarClasses.has('radar-map-interactive'))
+const [radarOut,radarIn,radarMode]=radarButtons
+radarIn.onclick();assert.equal(radarLevel,9)
+radarIn.onclick();assert.equal(radarLevel,10);assert(radarIn.disabled)
+radarOut.onclick();assert.equal(radarLevel,9)
+radarMode.onclick();assert(!radarZoomFixture.touchZoom.enabled&&radarClasses.has('radar-page-scroll'))
+radarMode.onclick();assert(radarZoomFixture.touchZoom.enabled&&!radarClasses.has('radar-page-scroll'))
+console.log('Radar zoom responds to buttons and pinch mode; optional page scrolling releases map gestures')

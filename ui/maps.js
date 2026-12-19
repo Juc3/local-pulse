@@ -11,7 +11,8 @@ function imagery(template,provider,options){
  return tiles
 }
 function base(id,zoom){
- let m=L.map(id,{scrollWheelZoom:false}).setView([prefs.lat,prefs.lon],zoom)
+ const controls=id==='radar'?{touchZoom:true,dragging:true,zoomControl:false,minZoom:3,maxZoom:10}:{}
+ let m=L.map(id,{scrollWheelZoom:false,...controls}).setView([prefs.lat,prefs.lon],zoom)
  const notice=$(id+'Notice');notice.hidden=true
  const streets=imagery('https://tile.openstreetmap.org/{z}/{x}/{y}.png','street',{maxZoom:18,className:'lp-basemap',attribution:'© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'}).addTo(m)
  streets.on('missing',()=>{if(m.hasLayer(streets))notice.hidden=false})
@@ -99,7 +100,7 @@ $('weather').onclose=()=>{stopRadar();radarJob++;radar?.remove();radar=null;rada
 $('forecastBtn').onclick=()=>{
  if(!has())return toast('Choose a location first.')
  $('weather').showModal();$('weatherTitle').focus({preventScroll:true});$('week').replaceChildren();put('outlook','Loading forecast…');put('frameTime','');put('radarStatus','Fetching radar…')
- let m=radar=base('radar',8);m.setMaxZoom(10)
+ let m=radar=base('radar',8);installRadarZoom(m)
  if(!$('weather').classList.contains('weather-station'))api('week').then(({daily:d})=>{
  if(m!==radar)return
  let risks=d.time.map((day,i)=>({day:new Date(day+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}),rain:d.precipitation_probability_max[i],wind:d.wind_speed_10m_max[i],sky:sky(d.weather_code[i]),hi:d.temperature_2m_max[i],lo:d.temperature_2m_min[i]}))
@@ -109,6 +110,39 @@ $('forecastBtn').onclick=()=>{
  for(let x of risks){let row=node('div','','line day');row.append(node('b',x.day),node('span',x.sky+' · '+(x.rain??'—')+'%'),node('strong',temp(x.hi)+' / '+temp(x.lo)));$('week').append(row)}
  }).catch(()=>{if(m===radar)put('outlook','Weekly forecast unavailable. Try again later.')})
  setupRadar(m)
+}
+function installRadarZoom(m){
+ const map=m.getContainer(),tools=node('div','','radar-touch-tools'),zoomTools=node('div','','radar-zoom-tools')
+ const out=node('button','−'),inside=node('button','+'),mode=node('button','Scroll page')
+ const note=node('p','Drag to move, pinch or use + and − to zoom.','radar-gesture-note')
+ tools.setAttribute('role','group');tools.setAttribute('aria-label','Radar map controls')
+ for(const b of [out,inside,mode])b.type='button'
+ out.setAttribute('aria-label','Zoom radar out')
+ inside.setAttribute('aria-label','Zoom radar in')
+ mode.setAttribute('aria-controls',map.id)
+ zoomTools.append(out,inside);tools.append(zoomTools,mode);map.before(tools);tools.after(note)
+ let interactive=true
+ function sync(){
+  const zoom=m.getZoom()
+  out.disabled=zoom<=m.getMinZoom();inside.disabled=zoom>=m.getMaxZoom()
+ }
+ function interaction(on){
+  interactive=on
+  map.classList.toggle('radar-map-interactive',on)
+  map.classList.toggle('radar-page-scroll',!on)
+  for(const handler of [m.dragging,m.touchZoom,m.doubleClickZoom]){
+   if(!handler)continue
+   if(on)handler.enable();else handler.disable()
+  }
+  mode.textContent=on?'Scroll page':'Move map'
+  mode.setAttribute('aria-pressed',String(!on))
+  note.textContent=on?'Drag to move, pinch or use + and − to zoom.':'Scroll past the map. Tap Move map to use gestures again.'
+ }
+ function zoomBy(step){m.setZoom(Math.max(m.getMinZoom(),Math.min(m.getMaxZoom(),m.getZoom()+step)),{animate:false})}
+ out.onclick=()=>zoomBy(-1);inside.onclick=()=>zoomBy(1);mode.onclick=()=>interaction(!interactive)
+ m.on('zoomend zoomlevelschange',sync)
+ m.once('unload',()=>{tools.remove();note.remove();map.classList.remove('radar-map-interactive','radar-page-scroll')})
+ interaction(true);sync()
 }
 function setupRadar(m){
  const f=$('frames'),play=$('play'),precip=$('radarPrecip'),roads=$('radarRoads'),opacity=$('radarOpacity'),speed=$('radarSpeed')

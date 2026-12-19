@@ -85,3 +85,18 @@ html[data-mode=light] #weather.radar-first .lp-basemap{filter:saturate(.75)}
 #weather.radar-first .rf-loop-only{grid-template-columns:1fr;padding-top:.33rem}
 #weather.radar-first .rf-loop-only #play{justify-self:start}
 #weather.radar-first .rf-map-label{color:var(--rf-fg);background:color-mix(in srgb,var(--paper) 93%,transparent);border-color:var(--rf-line);border-radius:6px;font-size:.74rem;font-weight:720}
+
+
+#weather #radar.radar-map-interactive{touch-action:none}
+#weather #radar.radar-page-scroll{touch-action:pan-y;pointer-events:none}
+#weather .radar-touch-tools{
+ display:flex;align-items:center;justify-content:space-between;gap:.45rem;padding:.52rem .65rem .28rem;
+}
+#weather .radar-zoom-tools{display:flex;gap:.38rem}
+#weather .radar-touch-tools button{
+ min-height:46px;min-width:46px;border-radius:.7rem;font:700 .92rem/1.15 var(--headline-font),system-ui,sans-serif;
+}
+#weather .radar-zoom-tools button{font-size:1.3rem}
+#weather .radar-touch-tools button:disabled{opacity:.45}
+#weather .radar-touch-tools button[aria-pressed=true]{background:var(--accent);color:var(--onaccent)}
+#weather .radar-gesture-note{margin:.05rem .65rem .55rem;color:var(--muted);font-size:.78rem}
