@@ -63,7 +63,7 @@ function list(){
 }
 $('query').oninput=list
 function feedStoryTag(x){
- return node('div',({public:'Public info',alerts:'NWS weather alert',sports:'My Sports'})[x.category]||x.category,'card-kicker')
+ return node('div',x.official?'Official update':x.category==='regional'?((x.regionalScope||'Regional news')+' · '+x.region):({public:'Public info',alerts:'NWS weather alert',sports:'My Sports'})[x.category]||x.category,'card-kicker')
 }
 function feedStoryMeta(x){
  return node('div',x.source+' · '+stamp(x.time)+(x.expires?' · Expires '+stamp(x.expires):''),'feed-meta')
@@ -114,7 +114,8 @@ function render(){
  }
  if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
  const local=has()?[...(alerts||[]),...items]:[]
- let rows=(showFollowed?mergeFollowedSports(local,followedSportsRows):local).filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
+ let rows=(showFollowed?mergeFollowedSports(local,followedSportsRows):local).filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&(x.category==='public'||x.category==='regional')))&&(!source||x.source===source)).sort((a,b)=>Number(a.category==='regional')-Number(b.category==='regional')||b.time-a.time)
+ if(rows.some(x=>x.category==='regional'))feed.append(node('div','No local headlines right now. Showing labeled regional or state news below.','status-banner'))
  for(let x of rows.slice(0,limit)){
   let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),h=node('h3',''),a=node('button',x.title,'headline-action')
   a.type='button';a.onclick=()=>openStory(x,{fromFeed:true,trigger:a});card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(x,{fromFeed:true,trigger:a})}
@@ -211,20 +212,22 @@ async function scan(){
  lastArea=key
  const providers=publishersFor(prefs)
  let area=null,countyNews=null,broadcastNews=null,sitemapNews=null,received=[]
+ let scoutNews=null,civicNews=null,regionalNews=null
  function update(final=false){
   if(v!==version)return
   const seen=new Set()
-  const fresh=[...received,...(sitemapNews?.items||[]),...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[])]
-  items=[...fresh,...cachedRows.filter(x=>Date.now()-x.time<86400000*7)].filter(x=>{
+  const fresh=[...received,...(scoutNews?.items||[]),...(civicNews?.items||[]),...(sitemapNews?.items||[]),...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[])]
+  const lastLocal=cachedRows.filter(x=>x.category!=='regional'&&Date.now()-x.time<86400000*7)
+  items=[...fresh,...lastLocal,...(regionalNews?.items||[])].filter(x=>{
    const k=x.title.toLowerCase().replace(/[^a-z0-9]/g,'')
    if(seen.has(k))return false
    seen.add(k);return true
   }).sort((a,b)=>b.time-a.time).slice(0,600)
-  news={outlets:[...providers.map(([,name])=>({name})),...(sitemapNews?.outlets||[]),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success||countyNews?.success||broadcastNews?.success||sitemapNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
+  news={outlets:[...providers.map(([,name])=>({name})),...(scoutNews?.outlets||[]),...(civicNews?.outlets||[]),...(sitemapNews?.outlets||[]),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||!!regionalNews?.items?.length||area?.success||countyNews?.success||broadcastNews?.success||sitemapNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
   newsFromCache=!fresh.length&&items.length>0
   if(final&&fresh.length)try{
    const saved=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
-   const row={key,at:Date.now(),items:items.slice(0,55)}
+   const row={key,at:Date.now(),items:items.filter(x=>x.category!=='regional').slice(0,55)}
    const rest=(Array.isArray(saved)?saved:[]).filter(x=>x&&x.key!==key&&Date.now()-x.at<86400000).slice(0,5)
    localStorage.setItem('localPulseAreaNewsV1',JSON.stringify([row,...rest]))
   }catch{}
@@ -281,6 +284,15 @@ async function scan(){
   sitemapNews=result;update()
   if(result?.outlets?.length)log('Publisher sitemaps · '+(result.items?.length||0)+' headlines')
  })
+ const scoutLookup=resolveNewsPlace.then(place=>v===version&&place?.city&&place.state?api('news-agent',{kind:'scout-publishers',city:place.city,state:place.state}):null).catch(()=>null).then(result=>{
+  if(v!==version)return
+  scoutNews=result;update()
+  if(result?.outlets?.length)log('Scout-discovered publisher feeds · '+(result.items?.length||0)+' headlines')
+ })
+ const civicLookup=resolveNewsPlace.then(place=>v===version&&place?.city&&place.state?api('news-agent',{kind:'civic-updates',city:place.city,state:place.state}):null).catch(()=>null).then(result=>{
+  if(v!==version)return
+  civicNews=result;update()
+ })
  const p=await resolveNewsPlace
  if(v===version&&p){
   areaName=p.city||'';areaState=p.state||''
@@ -292,7 +304,12 @@ async function scan(){
  if(v!==version)return
  area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}
  update()
- await Promise.all([...direct,publisherLookup,broadcastLookup,sitemapLookup,weather,check]);if(v!==version)return
+ await Promise.all([...direct,publisherLookup,broadcastLookup,sitemapLookup,scoutLookup,civicLookup,weather,check]);if(v!==version)return
+ const hasReportedLocal=rows=>rows.some(x=>!x.official&&x.category!=='regional')
+ if(p?.city&&p.state&&!hasReportedLocal(items)){
+  regionalNews=await api('news-agent',{kind:'regional-backup',city:p.city,state:p.state}).catch(()=>null)
+  if(v!==version)return
+ }
  update(true);log($('summary').textContent);news.warnings.forEach(log)
  busy=false;if(crashMap&&filter==='traffic')refreshPins();put('last','Last scan · '+stamp(Date.now()));put('run','Run scout now');$('run').disabled=false;render();schedule()
 }

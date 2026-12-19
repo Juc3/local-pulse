@@ -1016,3 +1016,122 @@ assert.equal((await (await get(conwayRoute+'Conway&state=South%20Carolina')).jso
 assert.equal((await (await get(conwayRoute+'Mayflower&state=Arkansas')).json()).items.length,0)
 global.fetch=restoreConwayFetch
 console.log('Conway direct feeds: county and city evidence accepted, wrong locality and publisher rejected')
+const restoreSourceScout=global.fetch
+const scoutCalls=[];const scoutQueries=[]
+global.fetch=async input=>{
+ const u=new URL(input)
+ scoutCalls.push(u.hostname)
+ if(u.hostname==='query.wikidata.org')return new Response('Unavailable',{status:503})
+ if(u.hostname==='www.bing.com'){
+  assert.match(u.searchParams.get('q'),/Astoria.*(?:Oregon|New York)/)
+  scoutQueries.push(u.searchParams.get('q'))
+  const link=target=>'http://www.bing.com/news/apiclick.aspx?url='+encodeURIComponent(target)
+  if(u.searchParams.get('q').startsWith('local news channel in '))return new Response('<rss><channel><item><title>Oregon TV newsroom</title><link>'+link('https://www.kptv.com/astoria/')+'</link></item></channel></rss>')
+  return new Response('<rss><channel><item><title>Astoria council approves park plans</title><link>'+link('https://dailyastorian.com/news/search-only')+'</link></item><item><title>Astoria event</title><link>'+link('https://unknown.example/unsafe')+'</link></item></channel></rss>')
+ }
+ if(u.hostname==='www.kptv.com'){
+  assert.match(u.pathname,/\/rss\/category\/news/)
+  return new Response('<rss><channel><item><title>Astoria pier reopens after maintenance</title><link>https://www.kptv.com/news/astoria-pier/</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
+ }
+ if(u.hostname==='dailyastorian.com'){
+  assert.equal(u.pathname,'/feed/')
+  const item=(title,id)=>'<item><title>'+title+'</title><link>https://dailyastorian.com/news/'+id+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>'
+  return new Response('<rss><channel>'+item('Astoria library reopens after repairs','real')+item('Astoria, New York, announces street closure','wrong-state')+'</channel></rss>')
+ }
+ throw Error('Unexpected upstream')
+}
+const sourceScout=await (await get('/api/news-agent?kind=scout-publishers&lat=46.188&lon=-123.831&radius=25&city=Astoria&state=Oregon')).json()
+assert.deepEqual(new Set(sourceScout.items.map(x=>x.title)),new Set(['Astoria library reopens after repairs','Astoria pier reopens after maintenance']))
+for(const host of ['www.bing.com','query.wikidata.org','dailyastorian.com','www.kptv.com'])assert(scoutCalls.includes(host))
+assert(!scoutCalls.includes('unknown.example'))
+assert(sourceScout.coverage.checked>=2&&sourceScout.coverage.checked<=18)
+assert(sourceScout.coverage.feedChecks>=sourceScout.coverage.checked)
+const differentState=await (await get('/api/news-agent?kind=scout-publishers&lat=40.768&lon=-73.929&radius=25&city=Astoria&state=NY')).json()
+assert.deepEqual(differentState.items,[])
+assert(scoutQueries.some(q=>q==='local news channel in Astoria, Oregon')&&scoutQueries.some(q=>q==='local news channel in Astoria, New York'))
+assert.match(localSourceJs,/kind:'scout-publishers'/)
+global.fetch=async raw=>{
+ const url=new URL(raw)
+ return new Response('Publisher unavailable',{status:503})
+}
+const longList=await (await get('/api/news-agent?kind=scout-publishers&lat=42.3601&lon=-71.0589&radius=25&city=Boston&state=Massachusetts')).json()
+assert(longList.coverage.checked>5&&longList.coverage.checked<=18,JSON.stringify(longList.coverage))
+assert(longList.outlets.every(row=>row.status==='unavailable'))
+global.fetch=restoreSourceScout
+console.log('Scout discovers new-city publishers before pulling their original feeds and never fetches search-result URLs')
+
+const priorCivicFetch=global.fetch
+const civicCalls=[]
+global.fetch=async raw=>{
+ const url=new URL(raw);civicCalls.push(url.hostname)
+ if(url.hostname==='geocoding.geo.census.gov')return Response.json({result:{geographies:{Counties:[{GEOID:'05045',NAME:'Faulkner County'}]}}})
+ if(url.hostname!=='conwayarkansas.gov'||url.pathname!=='/feed/')return new Response('',{status:404})
+ const item=(title,url,time)=>'<item><title>'+title+'</title><link>'+url+'</link><pubDate>'+new Date(time).toUTCString()+'</pubDate></item>'
+ return new Response('<rss><channel>'+item('Animal control ordinance hearing','https://conwayarkansas.gov/hearing/',Date.now())+item('Old city notice','https://conwayarkansas.gov/old/',Date.now()-30*86400000)+item('Offsite title','https://elsewhere.example/conway/',Date.now())+'</channel></rss>')
+}
+const civicBase='/api/news-agent?kind=civic-updates&lat=35.088&lon=-92.442&radius=25&city=Conway'
+const civic=await (await get(civicBase+'&state=Arkansas')).json()
+assert.deepEqual(civic.items.map(x=>[x.title,x.source,x.category,x.official]),[['Animal control ordinance hearing','City of Conway','public',true]])
+civicCalls.length=0
+const civicOther=await (await get(civicBase+'&state=South%20Carolina')).json()
+assert.equal(civicOther.items.length,0)
+assert(!civicCalls.some(x=>/conwayarkansas|faulkner/.test(x)))
+assert.match(localSourceJs,/Official update/)
+global.fetch=priorCivicFetch
+console.log('Official updates match city plus state and fail closed on cross-domain links and stale notices')
+
+const oldRegionalFetch=global.fetch
+global.fetch=async input=>{
+ const u=new URL(input)
+ if(u.hostname!=='www.kptv.com')return new Response('Unavailable',{status:503})
+ const make=(title,path)=>'<item><title>'+title+'</title><link>'+path+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>'
+ return new Response('<rss><channel>'+[
+  make('Portland, Oregon opens expanded local library','https://www.kptv.com/news/library/'),
+  make('Oregon updates wildfire recovery funding','https://www.kptv.com/news/wildfire/'),
+  make('Portland, Maine expands bus routes','https://www.kptv.com/news/not-oregon/'),
+  make('National politics update','https://www.kptv.com/news/national/update/')
+ ].join('')+'</channel></rss>')
+}
+const fallbackRegion=await (await get('/api/news-agent?kind=regional-backup&lat=45.52&lon=-122.68&radius=25&city=Hillsboro&state=Oregon')).json()
+assert.deepEqual(new Set(fallbackRegion.items.map(x=>x.regionalScope)),new Set(['Regional news','State news']))
+assert.equal(fallbackRegion.items.length,2)
+assert(fallbackRegion.items.every(x=>x.category==='regional'&&x.region==='Oregon'))
+assert.match(localSourceJs,/!hasReportedLocal\(items\)/)
+assert.match(localSourceJs,/items\.filter\(x=>x\.category!=='regional'\)/)
+global.fetch=oldRegionalFetch
+console.log('Regional fallback is explicit, state-scoped, and not saved as local coverage')
+
+const oldCivicDirectoryFetch=global.fetch
+global.fetch=async input=>{
+ const host=new URL(input).hostname
+ if(host==='conwayarkansas.gov')return new Response('<a href="/calendar.aspx?EID=42">City Calendar</a><a href="/contact/">Contact Us</a><a href="/calendar/">City Calendar</a><a href="https://elsewhere.example/contact/">Contact us</a>',{headers:{'Content-Type':'text/html'}})
+ return new Response('Unavailable',{status:503})
+}
+const civicLinks=await (await get('/api/civic-directory?lat=35.088&lon=-92.442&radius=25&city=Conway&state=Arkansas')).json()
+assert.equal(civicLinks.voting.url,'https://vote.gov/register/arkansas')
+assert(civicLinks.agencies.some(x=>x.contact==='https://conwayarkansas.gov/contact/'&&x.calendar==='https://conwayarkansas.gov/calendar/'))
+const conwaySC=await (await get('/api/civic-directory?lat=33.84&lon=-79.05&radius=25&city=Conway&state=South%20Carolina')).json()
+assert.equal(conwaySC.voting.url,'https://vote.gov/register/south-carolina')
+assert(!conwaySC.agencies.some(x=>x.website.includes('arkansas')))
+global.fetch=oldCivicDirectoryFetch
+console.log('Government links use original city/county pages and state-specific Vote.gov')
+
+const {runInNewContext}=await import('node:vm')
+const locatedEvents=await (await get('/events-preview.js')).text()
+const getDeviceRestaurants=runInNewContext(locatedEvents.split(';(()=>{')[0]+'\nrestaurantsFromDevice',{URLSearchParams,AbortSignal})
+let liveRestaurantCalls=0
+const usingDevice=await getDeviceRestaurants(15,{getCurrentPosition(ok,err,opts){
+ assert.equal(opts.maximumAge,0)
+ ok({coords:{latitude:39.73898,longitude:-104.99035}})
+}},async path=>{
+ liveRestaurantCalls++
+ const u=new URL(path,'https://local.test')
+ assert.equal(u.searchParams.get('lat'),'39.7390')
+ assert.equal(u.searchParams.get('lon'),'-104.9904')
+ assert.equal(u.searchParams.get('radius'),'15')
+ return Response.json({places:[]})
+})
+assert.deepEqual(usingDevice,{places:[]})
+await assert.rejects(getDeviceRestaurants(15,{getCurrentPosition(ok,err){err({code:1})}},async()=>{liveRestaurantCalls++}),e=>e.locationFailure==='denied')
+assert.equal(liveRestaurantCalls,1)
+console.log('Restaurants Near Me requires a fresh device fix; denied permission never searches the saved city')

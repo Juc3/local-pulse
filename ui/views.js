@@ -181,11 +181,15 @@ $('crashBtn').onclick=()=>{
  $('roads').hidden=true;$('crashes').hidden=false;$('roadBtn').setAttribute('aria-pressed',false);$('crashBtn').setAttribute('aria-pressed',true)
  if(crashMap)requestAnimationFrame(()=>crashMap.invalidateSize())
 }
-$('closeDrawer').onclick=()=>$('drawer').close()
+let civicDrawerRequest=0
+$('closeDrawer').onclick=()=>{civicDrawerRequest++;$('drawer').close()}
 async function menu(vote){
  if(!has())return toast('Choose a location first.')
  const el=$('drawerContent');put('drawerTitle',vote?'Register to vote':'Contact');el.textContent='Checking your selected area…';$('drawer').showModal()
- let data=await api('civic').catch(()=>({officials:[]}));el.replaceChildren()
+ const request=++civicDrawerRequest, locationKey=()=>[prefs.lat,prefs.lon,prefs.city,prefs.state].join('|'), requestedLocation=locationKey()
+ const [data,directory]=await Promise.all([api('civic').catch(()=>({officials:[]})),api('civic-directory',{city:prefs.city||areaName,state:prefs.state||areaState}).catch(()=>null)])
+ if(request!==civicDrawerRequest||requestedLocation!==locationKey()||!$('drawer').open)return
+ el.replaceChildren()
  const add=(label,url,detail)=>{
  let button=node('button',label);button.append(node('small',detail||new URL(url).hostname))
  button.onclick=()=>{
@@ -202,13 +206,16 @@ async function menu(vote){
  add('Arkansas application · PDF','https://www.sos.arkansas.gov/uploads/elections/ArkansasVoterRegistrationApplication.pdf')
  if(data.near)add('Craighead County elections','https://www.craigheadcountyar.gov/residential/elections')
  }
- add('Vote.gov · Registration options',ar?'https://vote.gov/register/arkansas':'https://vote.gov/register')
+ add(directory?.voting?.name||'Vote.gov · Choose your state',directory?.voting?.url||'https://vote.gov/register')
+ add('Find your state or local election office','https://www.usa.gov/state-election-office')
  add('National mail-in form','https://vote.gov/register/mail-in-form-filler')
  }else{
  el.append(node('p','Districts are estimated from the selected point. A city search uses the city center. Confirm your district before emailing.'))
  for(let [office,name,email] of data.officials)add(name+' · '+office,'mailto:'+email,email)
  if(data.near){add('Jonesboro council directory · July 2025','https://www.jonesboro.org/DocumentCenter/View/6461/City-Council-Contact-2025');add('Craighead County officials','https://craigheadcountyar.gov/government/elected-officials')}
+ for(const office of directory?.agencies||[])add(office.name+(office.contact?' · Contact':' · Official website'),office.contact||office.website)
  if(ar)add('Arkansas legislature','https://www.arkleg.state.ar.us/Legislators')
+ add('Find your local government','https://www.usa.gov/local-governments')
  add('Look up elected officials','https://www.usa.gov/elected-officials')
  }}
 $('vote').onclick=()=>menu(true);$('contact').onclick=()=>menu(false)

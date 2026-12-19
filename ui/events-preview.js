@@ -1,3 +1,17 @@
+// Restaurants Near Me uses an on-demand device fix, never the saved news area.
+async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocation,request=fetch){
+ if(!gps)throw Object.assign(Error('Device location is unavailable'),{locationFailure:'unavailable'})
+ const coordinate=await new Promise((resolve,reject)=>{
+  gps.getCurrentPosition(({coords})=>resolve(coords),error=>reject(Object.assign(Error('Device location was not provided'),{locationFailure:error?.code===1?'denied':'unavailable'})),
+   {maximumAge:0,timeout:10000,enableHighAccuracy:false})
+ })
+ if(!Number.isFinite(coordinate?.latitude)||!Number.isFinite(coordinate?.longitude)||Math.abs(coordinate.latitude)>90||Math.abs(coordinate.longitude)>180)
+  throw Object.assign(Error('Invalid device location'),{locationFailure:'unavailable'})
+ const query=new URLSearchParams({lat:coordinate.latitude.toFixed(4),lon:coordinate.longitude.toFixed(4),radius})
+ const response=await request('/api/restaurants-nearby?'+query,{cache:'no-store',signal:AbortSignal.timeout(12000)})
+ if(!response.ok)throw Error('Restaurant source unavailable')
+ return response.json()
+}
 ;(()=>{
  const direct=previewQuery.get('eventsPreview')==='1'
  if(!fullAppPreview&&!direct)return
@@ -55,9 +69,11 @@
  const proximity=mk('section','','ev-section ev-nearby-list');proximity.hidden=true;nearby.after(proximity)
  const isRestaurant=()=>mode==='opening'||mode==='nearest'
  function switchMode(id){
+  const wasNearest=mode==='nearest'
   if(id==='local-sports'||id==='my-sports')sportMode=id
   mode=id==='sports'?sportMode:id==='restaurants'?(isRestaurant()?mode:'nearest'):id
-  draw();if(mode==='nearest')loadNearest();if(mode==='my-sports')syncMySports()
+  if(wasNearest&&mode!=='nearest'){++nearestRun;nearest=null}
+  draw();if(mode==='nearest'&&!wasNearest)loadNearest();if(mode==='my-sports')syncMySports()
  }
  const chipPaths={
   weekend:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v5m10-5v5M3 11h18m-14 5h3m4 0h3',
@@ -232,6 +248,12 @@
   const ls=list.filter(x=>x.zone==='local'), rs=list.filter(x=>x.zone==='drive')
   group(local,h,ls,data?(data.localCalendars===0?'No event calendar is connected inside your radius.':data.localCalendarsReached===0?'Local calendars didn’t respond.':'No matching listings from the local calendars checked.'):'')
   group(nearby,'Worth the drive',rs,data?'No matching listings outside your radius.':'')
+  if(data&&!ls.length&&!rs.length){
+   for(const office of data.civicCalendars||[]){
+    const link=mk('a',office.name+(office.calendar?' · Calendar':' · Official website'));link.href=office.calendar||office.website;link.target='_blank';link.rel='noopener noreferrer';
+    const card=mk('p','', 'ev-empty');card.append(link);local.append(card)
+   }
+  }
   nearby.hidden=!data||!rs.length
   local.hidden=!data
   details.hidden=!data
@@ -256,6 +278,11 @@
   draw();if(!has()||previewLocationPending)return
   refresh.disabled=true
   const restore=()=>{const saved=eventSnapshots.get(key);return saved&&Date.now()-saved.at<1800000?{...saved.data,saved:true}:null}
+  const addCalendars=async()=>{
+   const result=await api('civic-directory',{city:prefs.city||areaName,state:prefs.state||areaState}).catch(()=>null)
+   if(run!==job||key!==areaKey()||!detail.open||!data||!result?.agencies?.length)return
+   data={...data,civicCalendars:result.agencies};draw()
+  }
   try{
    let got
    try{got=await api('news-agent',{kind:'events'})}
@@ -267,11 +294,12 @@
      eventSnapshots.set(key,{at:Date.now(),data:got})
     }
     draw()
+    if(!data.events?.length)void addCalendars()
    }
   }catch{
    if(run===job&&key===areaKey()&&detail.open){
-    data=restore();if(data)draw()
-    else if(mode!=='nearest'&&mode!=='my-sports')summary.textContent='Listings could not load. Try Refresh listings.'
+    data=restore()||{events:[],sources:[],scope:'Selected area',localCalendarsReached:0,limited:true};draw()
+    if(!data.events?.length)void addCalendars()
    }
   }
   finally{if(run===job)refresh.disabled=false}
@@ -282,12 +310,12 @@
  function renderNearest(){
   proximity.replaceChildren(mk('h2','Restaurants Near Me'))
   refresh.hidden=false;refresh.disabled=!!nearest?.loading
-  if(!has()||previewLocationPending){summary.textContent='Choose a city or use Locate me to find nearby restaurants.';return}
-  const state=nearest?.key===areaKey()?nearest:null
-  if(!state||state.loading){summary.textContent='Looking up mapped restaurants near your selected location…';return}
+  const state=nearest
+  if(!state||state.loading){summary.textContent='Checking your device location for nearby restaurants…';return}
+  if(state.locationFailure){summary.textContent=state.locationFailure==='denied'?'Allow location access in your browser to see restaurants near you.':'Your device location is unavailable. Try Refresh listings.';return}
   if(state.error){summary.textContent='Nearby restaurant data couldn’t load. Try Refresh listings.';return}
   const rows=state.data.places
-  summary.textContent='Closest first · straight-line distance from your selected location.'
+  summary.textContent='Closest first · straight-line distance from your device location.'
   const attribution=mk('p','','ev-place');attribution.append(safeLink('© OpenStreetMap contributors','https://www.openstreetmap.org/copyright'));proximity.append(attribution)
   if(!rows.length){proximity.append(mk('p','No mapped restaurants found within '+state.data.miles+' miles.','ev-empty'));return}
   for(const x of rows){
@@ -300,14 +328,18 @@
   }
  }
  async function loadNearest(force=false){
-  const key=areaKey()
-  if(!has()||previewLocationPending){renderNearest();return}
-  if(!force&&nearest?.key===key){renderNearest();return}
+  if(nearest?.loading&&!force)return
   const run=++nearestRun
-  nearest={key,loading:true};renderNearest()
-  try{const found=await api('restaurants-nearby');if(run!==nearestRun||key!==areaKey())return;nearest={key,data:found}}
-  catch{if(run!==nearestRun||key!==areaKey())return;nearest={key,error:true}}
-  if(detail.open&&mode==='nearest')renderNearest()
+  nearest={loading:true};renderNearest()
+  try{
+   const found=await restaurantsFromDevice(prefs.radius)
+   if(run!==nearestRun||!detail.open||mode!=='nearest')return
+   nearest={data:found}
+  }catch(error){
+   if(run!==nearestRun||!detail.open||mode!=='nearest')return
+   nearest={error:true,locationFailure:error?.locationFailure}
+  }
+  renderNearest()
  }
  detail.addEventListener('close',()=>{activeDirections?.(false);activeDirections=null;++nearestRun;nearest=null;proximity.replaceChildren()})
  function show(){
@@ -321,7 +353,7 @@
  document.addEventListener('pulse:feed-render',()=>{
   if(previewLocationPending||!detail.open||!has())return
   const next=areaKey()
-  if(last!==next){last=next;load();if(mode==='nearest')loadNearest()}
+  if(last!==next){last=next;load()}
  })
  if(direct&&!previewLocationPending)show()
 })()

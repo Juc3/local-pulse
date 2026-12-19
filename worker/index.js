@@ -428,6 +428,7 @@ export default {async fetch(req,env={}){
    if(p==='/api/weather-surface')return send(await weatherSurface(lat,lon))
    if(p==='/api/week')return send(await cached('week'+[lat,lon],900000,()=>read('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7')))
    if(p==='/api/radar')return send(await cached('radar',240000,()=>read('https://api.rainviewer.com/public/weather-maps.json')))
+   if(p==='/api/civic-directory')return send(await civicDirectory(lat,lon,q.get('city')||'',q.get('state')||''))
    if(p==='/api/civic')return send(await civic(lat,lon,r))
    if(p==='/api/cross')return send({cross:await locateCross(q.get('q'))})
    if(p==='/api/records')return send(await archive(q.get('city')||'',q.get('state')||'',lat,lon,r))
@@ -456,6 +457,9 @@ export default {async fetch(req,env={}){
     if(q.get('kind')==='events')return send(await localEvents(lat,lon,r))
     if(q.get('kind')==='local-publishers')return send(await countyPublisherNews(lat,lon,q.get('city')||''))
     if(q.get('kind')==='sitemap-publishers')return send(await sitemapPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
+    if(q.get('kind')==='civic-updates')return send(await civicUpdates(lat,lon,q.get('city')||'',q.get('state')||''))
+    if(q.get('kind')==='regional-backup')return send(await regionalNewsBackup(lat,lon,q.get('city')||'',q.get('state')||''))
+    if(q.get('kind')==='scout-publishers')return send(await discoverPublisherArticles(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='broadcast-publishers')return send(await broadcastPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
     return send(await scan(lat,lon,r,q.get('city')||'',q.get('state')||''))
    }
