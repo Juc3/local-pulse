@@ -20,6 +20,29 @@ function eventEpoch(value){
  const m=tz?.match(/GMT([+-])(\d\d):(\d\d)/)
  return m?wall-(m[1]==='-'?-1:1)*(+m[2]*60+ +m[3])*60000:wall
 }
+const sportAliases=[
+ ['football',/\b(?:american[- ]football|football|fb)\b/i],
+ ['basketball',/\b(?:basketball|[mw]bball|[mw]bb)\b/i],
+ ['baseball',/\b(?:baseball|bsb)\b/i],['softball',/\b(?:softball|sball)\b/i],
+ ['soccer',/\b(?:soccer|[mw]soc|[mw]soccer)\b/i],['volleyball',/\b(?:volleyball|[mw]vball|wvball|wvb)\b/i],
+ ['tennis',/\b(?:tennis|[mw]ten)\b/i],['golf',/\b(?:golf|[mw]golf)\b/i],
+ ['track',/\b(?:track(?:[- &]+(?:and[- ]+)?field)?|cross[- ]country|[mw]?xc)\b/i],
+ ['hockey',/\b(?:ice[- ]hockey|hockey)\b/i],['swimming',/\b(?:swimming|diving|swim)\b/i],
+ ['bowling',/\bbowling\b/i]
+]
+export function inferEventSport({title='',url='',categories=''}) {
+ let path=''
+ try{path=new URL(url).pathname.replaceAll('_','-')}catch{}
+ const sportPath=path.match(/^\/sports\/([^/]+)/i)?.[1]
+ const newsSlug=path.match(/^\/news\/\d+\/\d+\/\d+\/([^/]+)/i)?.[1]
+ const titlePrefix=title.split(/\bvs\.?\s/i)[0]
+ for(const input of [sportPath,categories,titlePrefix,newsSlug]){
+  if(!input)continue
+  const found=sportAliases.filter(([,rx])=>rx.test(input))
+  if(found.length===1)return found[0][0]
+ }
+ return null
+}
 const verifiedAsOf='2026-12-18'
 const checkedEvents=[
  ['music','Dalanie Taylor at Abe’s Place','2026-12-19T19:00','2026-12-19T21:30','Abe’s Place','jonesboro','Free','Jonesboro A&P','https://tourjonesboro.com/event/dalanie-taylor-live-at-abes-place-december-19-2026-7pm/'],
@@ -34,7 +57,8 @@ const checkedEvents=[
  ['sports','Arkansas State men vs. App State','2027-01-07T19:00','','First National Bank Arena','jonesboro','','Arkansas State Athletics',redWolves],
  ['sports','Memphis women vs. Fisk','2026-12-20','','Elma Roane Fieldhouse','memphis','','Memphis Athletics','https://gotigersgo.com/game-center/20311'],
  ['result','Arkansas State men 83–53 South Alabama','2026-12-16','','First National Bank Arena','jonesboro','','Arkansas State Athletics','https://astateredwolves.com/news/2026/12/16/mens-basketball-a-state-opens-conference-play-with-commanding-83-53-victory-over-south-alabama.aspx']
-].map(([type,title,start,end,venue,market,price,source,url])=>({type,title,start:eventEpoch(start),end:end?eventEpoch(end):null,hasTime:start.includes('T'),venue,market,price,source,url,checked:verifiedAsOf}))
+].map(([type,title,start,end,venue,market,price,source,url])=>({type,title,start:eventEpoch(start),end:end?eventEpoch(end):null,hasTime:start.includes('T'),venue,market,price,source,url,checked:verifiedAsOf,
+ ...(type==='sports'||type==='result'?{sport:url==='https://gotigersgo.com/game-center/20311'?'basketball':inferEventSport({title,url})}:{})}))
 const openingNotices=[{type:'opening',title:'Tropical Smoothie Café',venue:'2700 W. Kingshighway',market:'paragould',timing:'Planned for 2027 · date not announced',source:'NEA Report · LRG Commercial announcement',url:'https://neareport.com/2026/12/14/tropical-smoothie-cafe-plans-to-open-in-paragould-in-2027/',checked:verifiedAsOf,reviewBy:'2027-02-01'},
  {type:'opening',title:'Walk-On’s Sports Bistreaux',venue:'Jonesboro location',market:'jonesboro',openingStatus:'recent',timing:'Opening reported October 26, 2026',source:'Jonesboro Right Now · ribbon cutting coverage',url:'https://jonesbororightnow.com/news/268862-walk-ons-sports-bistreaux-celebrates-grand-opening-of-jonesboro-restaurant/',checked:verifiedAsOf,reviewBy:'2026-12-25'}]
 function eventText(v){return String(v??'').replace(/<[^>]*>/g,'').replace(/&amp;/gi,'&').replace(/&#0*39;|&apos;|&#8217;/gi,'’').replace(/&quot;|&#0*34;/gi,'"').replace(/&nbsp;/gi,' ').replace(/\\[nN]/g,' ').replace(/\\([,;\\])/g,'$1').trim().slice(0,150)}
@@ -66,7 +90,8 @@ function sportsIcs(raw,{host,market,city,source,link}){
   for(const line of item.split('\n')){const i=line.indexOf(':');if(i>0)f[line.slice(0,i).split(';')[0]]=line.slice(i+1)}
   const title=eventText(f.SUMMARY),venue=eventText(f.LOCATION),start=date(f.DTSTART),end=date(f.DTEND)
   if(!title||!venue.toLowerCase().includes(city.toLowerCase())||!/\bvs\.?\s/i.test(title)||!Number.isFinite(start)||/CANCELLED/i.test(f.STATUS||'')||f.RRULE)return []
-  return [{type:'sports',title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url:eventLink(f.URL,host)||link,price:''}]
+  const url=eventLink(f.URL,host)||link
+  return [{type:'sports',sport:inferEventSport({title,url,categories:eventText(f.CATEGORIES)}),title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url,price:''}]
  })
 }
 export async function localEvents(lat,lon,r,at=Date.now()){

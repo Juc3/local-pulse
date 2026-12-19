@@ -66,14 +66,15 @@
   rated:'m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4L2.8 9.7l6.4-.9L12 3Z'
  }
  if(fullAppPreview){filterRow.classList.add('ev-icon-chips','ev-primary-chips');restaurantNav.classList.add('ev-icon-chips','ev-secondary-chips')}
- function chipIcon(id){
+ function chipIcon(id,shape=chipPaths[id]){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path')
   for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v)
-  path.setAttribute('d',chipPaths[id]);svg.append(path);return svg
+  path.setAttribute('d',shape);svg.append(path);return svg
  }
  const makeFilters=(target,pairs)=>pairs.map(([id,label])=>{
   const b=button(label)
   if(fullAppPreview&&chipPaths[id])b.replaceChildren(chipIcon(id),mk('span',label,'ev-chip-label'))
+  if(id==='restaurants')b.classList.add('ev-restaurant-chip')
   b.onclick=()=>switchMode(id);target.append(b);return [id,b]
  })
  const filters=makeFilters(filterRow,options)
@@ -89,6 +90,20 @@
   d.setUTCDate(d.getUTCDate()+2);return [begin,d.toISOString().slice(0,10)]
  }
  const words={community:'Community',music:'Live music',sports:'Sports',result:'Final score',opening:'Opening soon'}
+ const sportIcons={
+  football:['Football','M3 17C2 10 10 2 17 3l4 4c1 7-7 15-14 14l-4-4Zm6-2 6-6m-6 1 5 5m-3-7 5 5'],
+  basketball:['Basketball','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM3 12h18M12 3v18M6 5.5c5 3 5 10 0 13m12-13c-5 3-5 10 0 13'],
+  baseball:['Baseball','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM7 4.5c5 4 5 11 0 15m10-15c-5 4-5 11 0 15'],
+  softball:['Softball','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM5 7c3 0 4 .2 5 1m-6 3 5 1m-4 3 5 1m9-9c-3 0-4 .2-5 1m6 3-5 1m4 3-5 1'],
+  soccer:['Soccer','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 4 4 3-1.5 4.8h-5L8 10l4-3Zm0 0V3m4 7 4-1m-5.5 5.8 2.5 4m-7.5-4L7 19m1-9L4 9'],
+  volleyball:['Volleyball','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18Zm0 9c-1-4-3-6-5-7m5 7c4 .5 6 2 7 5m-7-5c-3 1-6 3-6 6m7-11c4 0 6 2 8 4M10 16c1 2 3 4 5 5'],
+  tennis:['Tennis','M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM7 4.5c-.5 6 5 12 12.5 12M4.5 7c6-.5 12 5 12 12.5'],
+  golf:['Golf','M11 18V3l8 4-8 3m-4 6c-3 0-4 1-4 2 0 2 4 3 9 3s9-1 9-3c0-1-2-2-4-2'],
+  track:['Track or cross country','M19 4a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4 10l5-4 6 3-4 5 4 2v4m-4-6-4 5H3m12-10 2 3h5'],
+  hockey:['Hockey','M16 3h3l-5 13c-1 3-3 4-5 4H3v-3h6c1 0 2-1 2-2L16 3Zm1 18h4m-4-2h4'],
+  swimming:['Swimming or diving','M17 5a2 2 0 1 0 0 4 2 2 0 0 0 0-4ZM4 14l5-5 6 4m-13 4c2 0 3-2 5-2s3 2 5 2 3-2 5-2 3 2 5 2m-20 4c2 0 3-2 5-2s3 2 5 2 3-2 5-2 3 2 5 2'],
+  bowling:['Bowling','M9 3h4v3l-1 3 3 5v5l-2 2H9l-2-2v-5l3-5-1-3V3Zm1 5h2m5 9a2 2 0 1 0 4 0 2 2 0 0 0-4 0Z']
+ }
  let directionsId=0, activeDirections=null
  function directions(destination,label){
   const wrapper=mk('div','','ev-directions'), navigate=button('Navigate','ev-nav-button'), options=mk('div','','ev-map-options')
@@ -117,6 +132,12 @@
  }
  function row(e){
   const item=mk('article','','ev-card'), tag=mk('span',e.openingStatus==='recent'?'Just opened':words[e.type]||'Event','ev-tag'), name=mk('h3',e.title)
+  if(e.type==='sports'||e.type==='result'){
+   const sport=Object.hasOwn(sportIcons,e.sport)?sportIcons[e.sport]:null
+   tag.classList.add('ev-sport-tag')
+   if(sport)tag.setAttribute('aria-label',(words[e.type]||'Sports')+': '+sport[0])
+   tag.prepend(chipIcon('sports',sport?.[1]??chipPaths.sports))
+  }
   const when=e.timing||(Number.isFinite(e.start)?formatDay.format(e.start)+(e.hasTime?' · '+formatTime.format(e.start)+' CT':''):'Date not listed')
   const where=[e.venue,e.city].filter(Boolean).join(' · ')
   const whereLine=mk('p',where,'ev-place')

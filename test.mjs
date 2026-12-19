@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import worker,{miles,parse,merge,localEvents} from './dist/server/index.js'
+import worker,{miles,parse,merge,localEvents,inferEventSport} from './dist/server/index.js'
 assert(miles(35,-90,36,-90)>69)
 assert(miles(35,-90,35,-90)===0)
 const rss='<rss><channel><item><title>Jonesboro Road closures &amp; detours - Radio</title><link>https://news.google.com/story</link><source url="https://example.org">Radio</source><pubDate>Fri, 18 Dec 2026 05:00:00 GMT</pubDate></item></channel></rss>'
@@ -397,3 +397,13 @@ assert.match(eventUi,/restaurantNav.classList.add\('ev-icon-chips','ev-secondary
 assert.match(dockStyles,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
 assert.match(dockStyles,/ev-icon-chips\[hidden\]/)
 console.log('Primary Events and restaurant chips share icons and preserve selection')
+assert.equal(inferEventSport({title:'Arkansas State women vs. Southern Indiana',url:'https://astateredwolves.com/sports/wbball/schedule/'}),'basketball')
+assert.equal(inferEventSport({title:'Memphis Baseball vs. Rice'}),'baseball')
+assert.equal(inferEventSport({title:'State vs. Valley',categories:'Volleyball'}),'volleyball')
+assert.equal(inferEventSport({title:'State vs. Valley',url:'https://example.com/sports/football/schedule/'}),'football')
+assert.equal(inferEventSport({title:'State vs. Valley',url:'https://example.com/calendar'}),null)
+assert(eventTest.events.some(e=>e.type==='result'&&e.sport==='basketball'))
+assert(eventTest.events.filter(e=>e.type==='sports').every(e=>e.sport==='basketball'))
+assert.match(eventUi,/tag.prepend\(chipIcon\('sports',sport\?\.\[1\]\?\?chipPaths.sports\)\)/)
+assert.match(dockStyles,/ev-restaurant-chip \.ev-chip-label\{text-align:center\}/)
+console.log('Sport-specific card icons and centered Restaurants label passed')
