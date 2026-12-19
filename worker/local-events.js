@@ -1,7 +1,8 @@
 const eventMarkets={
  jonesboro:{name:'Jonesboro, AR',lat:35.8423,lon:-90.7043},
  paragould:{name:'Paragould, AR',lat:36.0584,lon:-90.4973},
- memphis:{name:'Memphis, TN',lat:35.1495,lon:-90.0490}
+ memphis:{name:'Memphis, TN',lat:35.1495,lon:-90.0490},
+ collegeStation:{name:'College Station, TX',lat:30.6280,lon:-96.3344}
 }
 const eventCalendar='https://tourjonesboro.com/events/'
 const redWolves='https://astateredwolves.com/sports/mens-basketball/schedule/2026-27'
@@ -131,6 +132,33 @@ function sportsIcs(raw,{host,market,city,source,link}){
   return [{type:'sports',sport:inferEventSport({title,url,categories:eventText(f.CATEGORIES)}),title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url,listedTickets:calendarTickets(f,market),price:''}]
  })
 }
+const collegeStationCalendar='https://visit.cstx.gov/events/'
+const tamuCalendarHost='localist.marcomm.tamu.edu'
+const tamuCalendar='https://'+tamuCalendarHost+'/'
+function collegeStationRows(data){
+ if(!Array.isArray(data?.events))throw Error('Invalid event calendar')
+ const zone=eventMarkets.collegeStation
+ return data.events.slice(0,100).flatMap(({event:e}={})=>{
+  if(!e||e.canceled||e.cancelled||e.visibility&&e.visibility!=='public')return []
+  const title=eventText(e.title), venue=eventText(e.location_name), address=eventText(e.address)
+  const url=eventLink(e.localist_url,tamuCalendarHost)
+  const rawLat=e.geo?.latitude,rawLon=e.geo?.longitude
+  const la=Number(rawLat),lo=Number(rawLon),hasPoint=rawLat!=null&&rawLat!==''&&rawLon!=null&&rawLon!==''&&Number.isFinite(la)&&Number.isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180
+  const inArea=hasPoint?miles(zone.lat,zone.lon,la,lo)<20:/\b(?:College Station|Bryan)\b/i.test(address)
+  if(!title||!url||!inArea||!venue||!Array.isArray(e.event_instances))return []
+  const labels=Object.values(e.filters||{}).flat().map(x=>eventText(x?.name)).join(' ')
+  const candidates=title+' '+labels
+  const type=/\b(?:athletics|sports|basketball|football|baseball|volleyball|softball|soccer|vs\.?)\b/i.test(candidates)?'sports':/\b(?:music|concert|recital)\b/i.test(candidates)?'music':'community'
+  return e.event_instances.slice(0,40).flatMap(({event_instance:x}={})=>{
+   if(!x||x.canceled||x.cancelled)return []
+   const start=eventEpoch(x.start),end=eventEpoch(x.end)
+   if(!Number.isFinite(start))return []
+   return [{title,type,start,end:Number.isFinite(end)?end:null,hasTime:!x.all_day&&!e.all_day&&/T/.test(x.start),
+    venue,market:'collegeStation',source:'Texas A&M University Events',url,price:'',
+    ...(hasPoint?{eventPoint:[la,lo]}:{}),...(type==='sports'?{sport:inferEventSport({title,categories:labels})}:{})}]
+  })
+ })
+}
 export async function localEvents(lat,lon,r,at=Date.now()){
  const maxDistance=Math.max(r,100),sources=[]
  const selected=new Map(Object.entries(eventMarkets).map(([id,m])=>[id,miles(lat,lon,m.lat,m.lon)]))
@@ -140,6 +168,12 @@ export async function localEvents(lat,lon,r,at=Date.now()){
   {host:'gotigersgo.com',market:'memphis',city:'Memphis',source:'Memphis Athletics',link:memphisCalendar}
  ]
  const incoming=[]
+ if(use('collegeStation')){
+  const start=eventDay(at)
+  const q=new URLSearchParams({start,days:'31',pp:'100'})
+  incoming.push(['Texas A&M University Events',tamuCalendar,()=>cached('lp-event-tamu:'+start,720000,async()=>collegeStationRows(await read('https://'+tamuCalendarHost+'/api/2/events?'+q,5500)))])
+  sources.push({name:'Visit College Station events calendar',url:collegeStationCalendar,status:'browse official calendar'})
+ }
  if(use('jonesboro'))incoming.push(['Jonesboro A&P',eventCalendar,()=>cached('lp-event-tour:'+eventDay(at),720000,async()=>tourRows(await read('https://tourjonesboro.com/wp-json/tribe/events/v1/events?per_page=30&start_date='+eventDay(at),4200)))])
  for(const s of sports)if(use(s.market))incoming.push([s.source,s.link,()=>cached('lp-event-sport:'+s.host,720000,async()=>sportsIcs(await read('https://'+s.host+'/calendar.ashx/calendar.ics',4200,false),s))])
  const live=(await Promise.all(incoming.map(async([name,url,load])=>{
@@ -158,10 +192,11 @@ export async function localEvents(lat,lon,r,at=Date.now()){
  }
  const results=[]
  for(const e of [...passed,...openingNotices.filter(o=>use(o.market)&&o.reviewBy>=nowDay)]){
-  const d=selected.get(e.market), market=eventMarkets[e.market]
-  const {listedTickets,...entry}=e, ticketUrl=sportsTicketLink(e,at)
-  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:'city center, straight line'})
+  const d=e.eventPoint?miles(lat,lon,...e.eventPoint):selected.get(e.market), market=eventMarkets[e.market]
+  if(d>maxDistance)continue
+  const {listedTickets,eventPoint,...entry}=e, ticketUrl=sportsTicketLink(e,at)
+  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
  }
  results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
- return {events:results.slice(0,90),sources,scope:'Northeast Arkansas and Memphis partner calendars and checked listings',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!sources.length}
+ return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!incoming.length,hasCalendarSources:incoming.length>0}
 }

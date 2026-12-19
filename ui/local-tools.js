@@ -129,7 +129,7 @@
   Promise.all([
    safe('atmosphere').then(x=>{if(token!==serial)return;const chance=weatherRainChance(x);show(precipitation,...(chance?[note(chance+' · Open-Meteo')]:[]))}),
    safe('alerts').then(x=>{if(token===serial)renderAlerts(warnings,x)}),
-   safe('local-events').then(x=>{
+   safe('news-agent',{kind:'events'}).then(x=>{
     if(token!==serial)return
     if(!x){show(eventSlot,error());return}
     const today=byDay(Date.now(),x.timeZone)

@@ -413,7 +413,10 @@ export default {async fetch(req,env={}){
     if(!url?.startsWith(nws+'gridpoints/'))return send({},400)
     return send((await read(url)).properties.periods[0])
    }
-   if(p==='/api/news-agent')return send(await scan(lat,lon,r,q.get('city')||'',q.get('state')||''))
+   if(p==='/api/news-agent'){
+    if(q.get('kind')==='events')return send(await localEvents(lat,lon,r))
+    return send(await scan(lat,lon,r,q.get('city')||'',q.get('state')||''))
+   }
    return send({},404)
   }catch{return send({error:'Service unavailable'},503)}
  }

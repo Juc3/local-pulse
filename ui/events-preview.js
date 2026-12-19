@@ -238,20 +238,21 @@
   if(mode==='nearest'){local.hidden=true;nearby.hidden=true;details.hidden=true;renderNearest();return}
   refresh.hidden=false
   if(data){
-   summary.textContent=data.limited?'Coverage is limited. Some live feeds didn’t respond; checked listings are dated.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
+   summary.textContent=!data.hasCalendarSources?'News Scout hasn’t connected an event calendar near this area yet.':data.limited?'Some local calendars couldn’t refresh. Check the official calendars below.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
+   details.open=!!(data.limited&&data.sources?.length&&!list.length)
    while(details.children.length>1)details.lastElementChild.remove()
-   details.append(mk('p',data.scope+' · Radius uses straight-line distance to each listing’s city center. This is not a complete calendar.'))
+   details.append(mk('p',data.scope+' · Radius uses straight-line distance to the venue or city center. This is not a complete calendar.'))
    for(const s of data.sources||[]){
     const x=mk('p');const a=mk('a',s.name);a.href=s.url;a.target='_blank';a.rel='noopener noreferrer';x.append(a,document.createTextNode(' · '+s.status));details.append(x)
    }
   }
  }
  async function load(){
-  const run=++job
+  const run=++job,key=areaKey()
   data=null;summary.textContent=previewLocationPending?'Getting your current location…':has()?'Checking local event and team calendars…':'Choose a city or use Locate me to see listings.'
   draw();if(!has()||previewLocationPending)return
   refresh.disabled=true
-  try{const got=await api('local-events');if(run===job&&detail.open){data=got;draw()}}
+  try{const got=await api('news-agent',{kind:'events'});if(run===job&&key===areaKey()&&detail.open){data=got;draw()}}
   catch{if(run===job&&mode!=='nearest'&&mode!=='my-sports')summary.textContent='Listings could not load. Try Refresh listings.'}
   finally{if(run===job)refresh.disabled=false}
  }

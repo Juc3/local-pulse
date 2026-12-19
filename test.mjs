@@ -859,3 +859,37 @@ for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'
 global.fetch=restoreLocalRSS
 assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com')
 console.log('Named regional providers bypass the general news lookup and remain confined to their markets')
+
+
+const csGeo={latitude:30.62,longitude:-96.34}
+const nextFixture=new Date(Date.now()+86400000).toISOString().slice(0,10)+'T19:00:00-06:00'
+const csCalendarRows=[{event:{
+ title:'Campus arts concert',location_name:'College Station auditorium',address:'College Station, TX',
+ localist_url:'https://localist.marcomm.tamu.edu/event/test-concert',geo:csGeo,
+ event_instances:[{event_instance:{start:nextFixture}}]
+}},{event:{
+ title:'Not near selected city',location_name:'Galveston campus',address:'Galveston, TX',
+ localist_url:'https://localist.marcomm.tamu.edu/event/test-distant',geo:{latitude:29.3,longitude:-94.8},
+ event_instances:[{event_instance:{start:nextFixture}}]
+}}]
+const saveEventFetch=global.fetch
+const checkedEventHosts=[]
+global.fetch=async url=>{
+ const parsed=new URL(url);checkedEventHosts.push(parsed.hostname)
+ assert.equal(parsed.hostname,'localist.marcomm.tamu.edu')
+ return Response.json({events:csCalendarRows})
+}
+const csEvents=await (await get('/api/news-agent?kind=events&lat=30.628&lon=-96.3344&radius=25')).json()
+assert.equal(csEvents.events.length,1)
+assert.equal(csEvents.events[0].city,'College Station, TX')
+assert.equal(csEvents.events[0].type,'music')
+assert.equal(csEvents.events[0].zone,'local')
+assert.equal(csEvents.events[0].distanceKind,'venue, straight line')
+assert(csEvents.sources.some(s=>s.url==='https://visit.cstx.gov/events/'))
+const csUncovered=await (await get('/api/news-agent?kind=events&lat=39.7392&lon=-104.9903&radius=25')).json()
+assert.deepEqual(csUncovered.events,[]);assert.equal(csUncovered.hasCalendarSources,false)
+assert.deepEqual(checkedEventHosts,['localist.marcomm.tamu.edu'])
+global.fetch=saveEventFetch
+assert(eventUi.includes("api('news-agent',{kind:'events'})"))
+assert.match(eventUi,/key===areaKey\(\)&&detail.open/)
+console.log('News Scout routes events by the selected coordinates and excludes out-of-area events')
