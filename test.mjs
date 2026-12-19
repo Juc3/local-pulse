@@ -816,6 +816,9 @@ assert.equal(localSourceFn({lat:30.67,lon:-96.37,radius:25,city:'',state:''}).ma
 assert.equal(localSourceFn({lat:35.77,lon:-91.64,radius:25,city:'Batesville',state:'Arkansas'}).map(x=>x[0]).join(','),'wrn')
 assert.equal(localSourceFn({lat:35.15,lon:-90.05,radius:25,city:'Memphis',state:'Tennessee'}).map(x=>x[0]).join(','),'wreg,wmc')
 assert.equal(localSourceFn({lat:39.7392,lon:-104.9903,radius:25,city:'Denver',state:'Colorado'}).map(x=>x[0]).join(','),'dvt,cpr')
+assert.equal(localSourceFn({lat:38.6254,lon:-90.19,radius:25,city:'Saint Louis',state:'Missouri'}).map(x=>x[0]).join(','),'ksdk,kmov,stlpr')
+assert.equal(localSourceFn({lat:38.65,lon:-90.4,radius:25,city:'',state:''}).map(x=>x[0]).join(','),'ksdk,kmov,stlpr')
+assert.equal(localSourceFn({lat:43.4,lon:-84.61,radius:25,city:'Saint Louis',state:'Michigan'}).length,0)
 assert.equal(localSourceFn({lat:44.98,lon:-93.27,radius:25,city:'Minneapolis',state:'Minnesota'}).length,0)
 assert.match(localSourceJs,/Location saved, but news sources didn’t respond/)
 assert.match(localSourceJs,/Retry headlines/)
@@ -826,7 +829,7 @@ global.fetch=async (url)=>{
  localFetches.push(source)
  return new Response('<rss><channel><item><title>City council holds public meeting</title><link>https://'+source+'/local/fixture</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
 }
-for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'],['wreg','WREG'],['wmc','Action News 5'],['dvt','Denverite'],['cpr','Colorado Public Radio']]){
+for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'],['wreg','WREG'],['wmc','Action News 5'],['dvt','Denverite'],['cpr','Colorado Public Radio'],['ksdk','KSDK 5 On Your Side'],['kmov','First Alert 4'],['stlpr','St. Louis Public Radio']]){
  const response=await get('/api/publisher?id='+id)
  assert.equal(response.status,200)
  const payload=await response.json()
@@ -834,7 +837,7 @@ for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'
  assert.equal(payload.items[0].source,name)
 }
 global.fetch=restoreLocalRSS
-assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com,wreg.com,www.actionnews5.com,denverite.com,www.cpr.org')
+assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com,wreg.com,www.actionnews5.com,denverite.com,www.cpr.org,www.ksdk.com,www.firstalert4.com,www.stlpr.org')
 console.log('Named regional providers bypass the general news lookup and remain confined to their markets')
 
 

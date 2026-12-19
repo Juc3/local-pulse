@@ -97,7 +97,10 @@ const feeds={
  wreg:['WREG','https://wreg.com/feed/'],
  wmc:['Action News 5','https://www.actionnews5.com/arc/outboundfeeds/rss/category/news/?outputType=xml'],
  dvt:['Denverite','https://denverite.com/feed/'],
- cpr:['Colorado Public Radio','https://www.cpr.org/feed/']
+ cpr:['Colorado Public Radio','https://www.cpr.org/feed/'],
+ ksdk:['KSDK 5 On Your Side','https://www.ksdk.com/feeds/syndication/rss/news/local'],
+ kmov:['First Alert 4','https://www.firstalert4.com/arc/outboundfeeds/rss/category/news/local/?outputType=xml'],
+ stlpr:['St. Louis Public Radio','https://www.stlpr.org/news.rss']
 }
 
 // Only public metadata from an exact, verified publisher article URL.

@@ -156,6 +156,7 @@ const localPublisherAreas=[
  {lat:30.6280,lon:-96.3344,city:'College Station',states:['tx','texas'],feeds:{kbtx:'KBTX',wtaw:'WTAW'}},
  {lat:35.7698,lon:-91.6400,city:'Batesville',states:['ar','arkansas'],feeds:{wrn:'White River Now'}},
  {lat:35.1495,lon:-90.049,city:'Memphis',states:['tn','tennessee'],feeds:{wreg:'WREG',wmc:'Action News 5'}},
+ {lat:38.627,lon:-90.1994,city:'St. Louis',aliases:['saint louis'],states:['mo','missouri'],feeds:{ksdk:'KSDK 5 On Your Side',kmov:'First Alert 4',stlpr:'St. Louis Public Radio'}},
  {lat:39.7392,lon:-104.9903,city:'Denver',states:['co','colorado'],feeds:{dvt:'Denverite',cpr:'Colorado Public Radio'}}
 ]
 function publishersFor(place){
@@ -163,7 +164,7 @@ function publishersFor(place){
  for(const area of localPublisherAreas){
   const dist=Math.hypot((place.lat-area.lat)*69,(place.lon-area.lon)*69*Math.cos(area.lat*rad))
   const city=String(place.city||'').toLowerCase()
-  const exact=(city===area.city.toLowerCase()||area.city==='College Station'&&city==='bryan')&&area.states.includes(String(place.state||'').toLowerCase())
+  const exact=(city===area.city.toLowerCase()||area.aliases?.includes(city)||area.city==='College Station'&&city==='bryan')&&area.states.includes(String(place.state||'').toLowerCase())
   if(exact||dist<=Math.min(place.radius,50))for(const [id,label] of Object.entries(area.feeds))selected.set(id,label)
  }
  return [...selected]
