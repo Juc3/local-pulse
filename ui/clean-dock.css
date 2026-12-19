@@ -98,3 +98,43 @@
 .full-app-preview #feed .feed-card-with-photo .feed-photo-block .card-kicker {line-height:1.14}
 .full-app-preview #feed .feed-card-with-photo .feed-card-copy {min-width:0}
 .full-app-preview #feed .feed-card-with-photo .feed-card-copy h3 {margin-top:0}
+
+/* The two Events filter tiers share pill shapes, but each group stays on one row. */
+.full-app-preview #eventsPreview .ev-filters.ev-icon-chips {
+ display:grid;
+ grid-template-columns:repeat(4,minmax(0,1fr));
+ align-items:stretch;
+ gap:clamp(3px,1vw,8px);
+ border:0;
+ border-radius:0;
+ overflow:visible;
+ background:transparent;
+}
+.full-app-preview #eventsPreview .ev-filters.ev-secondary-chips {
+ grid-template-columns:repeat(2,minmax(0,1fr));
+}
+.full-app-preview #eventsPreview .ev-filters.ev-icon-chips[hidden] {display:none}
+.full-app-preview #eventsPreview .ev-filters.ev-icon-chips > button {
+ display:flex;
+ align-items:center;
+ justify-content:center;
+ gap:clamp(2px,.7vw,6px);
+ min-width:0;
+ min-height:44px;
+ padding:.27rem .17rem;
+ border:1px solid var(--clean-dock-line);
+ border-radius:999px;
+ background:var(--wash);
+ color:var(--ink);
+ font-size:clamp(.66rem,2.9vw,.86rem);
+ font-weight:700;
+ line-height:1.08;
+ text-align:left;
+}
+.full-app-preview #eventsPreview .ev-filters.ev-icon-chips > button[aria-pressed=true] {
+ background:var(--accent);
+ color:var(--onaccent);
+ border-color:transparent;
+}
+.full-app-preview #eventsPreview .ev-icon-chips svg {width:clamp(12px,3.6vw,18px);height:clamp(12px,3.6vw,18px);flex:0 0 auto}
+.full-app-preview #eventsPreview .ev-icon-chips .ev-chip-label {min-width:0;overflow-wrap:anywhere}

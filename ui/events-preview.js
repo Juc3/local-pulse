@@ -57,7 +57,25 @@
   mode=id==='restaurants'?(isRestaurant()?mode:'opening'):id
   draw();if(mode==='rated')ratingsPanel()
  }
- const makeFilters=(target,pairs)=>pairs.map(([id,label])=>{const b=button(label);b.onclick=()=>switchMode(id);target.append(b);return [id,b]})
+ const chipPaths={
+  weekend:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v5m10-5v5M3 11h18m-14 5h3m4 0h3',
+  all:'M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Zm0-14v5l3 2',
+  sports:'M3 16c-1-4 3-9 7-9l3 1 1 3c-1 4-5 8-9 7l-2-2Zm4-1 4-4m-4 0 3 3m-5-2 3 3m4 5 7-14c1-2 4-1 3 1l-8 14',
+  restaurants:'M4 3v5a3 3 0 0 0 6 0V3M7 3v18m11-18c-2 2-3 5-3 9h4m0-9v18',
+  opening:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v5m10-5v5M3 11h18m-9 2v6m-3-3h6',
+  rated:'m12 3 2.8 5.8 6.4.9-4.6 4.5 1.1 6.4-5.7-3-5.7 3 1.1-6.4L2.8 9.7l6.4-.9L12 3Z'
+ }
+ if(fullAppPreview){filterRow.classList.add('ev-icon-chips','ev-primary-chips');restaurantNav.classList.add('ev-icon-chips','ev-secondary-chips')}
+ function chipIcon(id){
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path')
+  for(const [k,v] of Object.entries({viewBox:'0 0 24 24',fill:'none',stroke:'currentColor','stroke-width':'1.65','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))svg.setAttribute(k,v)
+  path.setAttribute('d',chipPaths[id]);svg.append(path);return svg
+ }
+ const makeFilters=(target,pairs)=>pairs.map(([id,label])=>{
+  const b=button(label)
+  if(fullAppPreview&&chipPaths[id])b.replaceChildren(chipIcon(id),mk('span',label,'ev-chip-label'))
+  b.onclick=()=>switchMode(id);target.append(b);return [id,b]
+ })
  const filters=makeFilters(filterRow,options)
  const restaurantFilters=fullAppPreview?makeFilters(restaurantNav,[['opening','New & upcoming'],['rated','Top rated & reviews']]):[]
  const zone='America/Chicago'
