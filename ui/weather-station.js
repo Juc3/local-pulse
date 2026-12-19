@@ -1,13 +1,11 @@
 ;(()=>{
  const view=$('weather'), opener=$('forecastBtn')
- if(!fullAppPreview||previewQuery.has('weatherPreview')||!view.classList.contains('radar-first'))return
- const openWeather=opener.onclick, stage=view.querySelector('.rf-stage')
- const title=$('weatherTitle'), modes=view.querySelector('.rf-segments'), location=view.querySelector('.rf-location')
- const oldArea=view.querySelector('.rf-area')
- if(!stage||!title||!modes||!location||!oldArea)return
- view.classList.add('weather-station')
- title.textContent='Weather Station'
+ const title=$('weatherTitle'),content=$('weatherContent'),place=$('weatherPlace')
+ if(!view||!opener||!title||!content||!place)return
+ view.classList.add('weather-station','forecast-details')
  opener.setAttribute('aria-label','Open Weather Station')
+ const location=node('button','','ws-location');location.type='button';location.setAttribute('aria-label','Change weather location');location.append(place)
+ location.onclick=()=>{view.close();setLocationPanel(true,true)}
  const unitTemp=f=>Number.isFinite(f)?temp(f).replace(/[FC]$/,''):'—'
  const cardinal=['N','NE','E','SE','S','SW','W','NW']
  const symbols={
@@ -52,18 +50,26 @@
  const rain=mk('strong','—','ws-value ws-water'), feels=mk('strong','—','ws-value ws-warm')
  tile('Rain today','☂').append(rain,mk('small','Forecast total'))
  tile('Feels like','♨').append(feels)
- const hourly=mk('ul','','ws-hours');hourly.tabIndex=0;hourly.setAttribute('aria-label','Hourly forecast, scroll for later hours')
+ const section=(label,cls='')=>{
+  const card=mk('section','','ws-detail '+cls),heading=mk('h2',label)
+  card.setAttribute('aria-label',label);card.append(heading);return card
+ }
+ const hoursPanel=section('Hourly forecast','ws-hour-panel'), hourly=mk('ul','','ws-hours')
+ hourly.tabIndex=0;hourly.setAttribute('aria-label','Hourly forecast, scroll for later hours');hoursPanel.append(hourly)
+ const weekly=section('7-day forecast','ws-week-panel'), week=mk('ul','','ws-week'), outlook=mk('p','Loading forecast…','ws-subtitle')
+ weekly.append(week,outlook)
+ const daylight=section('Daylight','ws-daylight'), sunTimes=mk('div','','ws-sun-times'), sunTrack=mk('div','','ws-sun-track'), sunPoint=mk('i')
+ sunTrack.setAttribute('aria-hidden','true');sunTrack.append(sunPoint);daylight.append(sunTimes,sunTrack)
+ const more=section('More conditions','ws-more-panel'), moreGrid=mk('dl','','ws-more');more.append(moreGrid)
  const status=mk('p','','ws-status');status.setAttribute('role','status')
  const footer=mk('div','','ws-footer'), refresh=mk('button','Refresh weather','rf-btn');refresh.type='button';refresh.onclick=()=>load(true)
- footer.append(status,refresh);dashboard.append(hero,metrics,hourly,footer)
- oldArea.hidden=true
- view.querySelector('#radarNotice').before(dashboard)
- const radarHeading=mk('div','','ws-radar-heading');radarHeading.append(mk('h2','Radar'),modes);view.querySelector('#radarNotice').before(radarHeading)
- let request=0,lastCurrent=null
+ footer.append(status,refresh);dashboard.append(hero,metrics,hoursPanel,footer)
+ content.replaceChildren(dashboard,weekly,daylight,more)
+ let request=0,lastCurrent=null,lastForecastOnly=false
  const directFields={
   timezone:'auto',forecast_days:'7',temperature_unit:'fahrenheit',wind_speed_unit:'mph',precipitation_unit:'inch',
   current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,is_day',
-  hourly:'temperature_2m,weather_code,precipitation_probability,is_day',
+  hourly:'temperature_2m,weather_code,precipitation_probability,is_day,dew_point_2m,visibility,pressure_msl,wind_gusts_10m,uv_index,cloud_cover',
   daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset,rain_sum,showers_sum,weather_code,precipitation_probability_max'
  }
  async function requestJson(url,limit){
@@ -77,41 +83,90 @@
   }finally{clearTimeout(timeout)}
  }
  async function stationForecast(){
-  const values={lat:prefs.lat,lon:prefs.lon,radius:prefs.radius}
+  const values={lat:prefs.lat,lon:prefs.lon,radius:prefs.radius,provider:'nws'}
+  // Ask Open-Meteo directly from the browser, with the location rounded to roughly 1 km.
+  const q=new URLSearchParams({...directFields,latitude:prefs.lat.toFixed(2),longitude:prefs.lon.toFixed(2)})
   try{
-   return {data:await requestJson('/api/atmosphere?'+new URLSearchParams(values),5000),direct:false}
+   return {data:await requestJson('https://api.open-meteo.com/v1/forecast?'+q,4500),direct:true}
   }catch{
-   // Same forecast provider; round the fallback location to roughly a kilometer.
-   const q=new URLSearchParams({...directFields,latitude:prefs.lat.toFixed(2),longitude:prefs.lon.toFixed(2)})
-   return {data:await requestJson('https://api.open-meteo.com/v1/forecast?'+q,7000),direct:true}
+   // Try the independent U.S. weather provider on the app server, then its Open-Meteo route.
+   return {data:await requestJson('/api/atmosphere?'+new URLSearchParams(values),12500),direct:false}
   }
  }
- function drawWeek(d){
-  const list=$('week'), summary=$('outlook')
-  list.replaceChildren()
-  const dates=(d.time||[]).slice(0,7)
+ function drawWeek(d,provider,today,now){
+  week.replaceChildren()
+  const dates=(d.time||[]).slice(0,7), temps=dates.flatMap((_,i)=>[d.temperature_2m_min?.[i],d.temperature_2m_max?.[i]]).filter(Number.isFinite)
+  const min=temps.length?Math.min(...temps):0,max=temps.length?Math.max(...temps):1,span=Math.max(max-min,1)
+  const pct=n=>100*(n-min)/span
   for(const [i,date] of dates.entries()){
-   const reading=mk('div','','line day'), chance=d.precipitation_probability_max?.[i]
-   const dayLabel=new Date(date+'T12:00:00').toLocaleDateString([],{weekday:'short',month:'short',day:'numeric'})
-   const [,label]=condition(d.weather_code?.[i])
-   reading.append(mk('b',dayLabel),mk('span',label+(Number.isFinite(chance)?' · '+chance+'%':'')),mk('strong',unitTemp(d.temperature_2m_max?.[i])+' / '+unitTemp(d.temperature_2m_min?.[i])))
-   list.append(reading)
+   const row=mk('li','','ws-week-row'),chance=d.precipitation_probability_max?.[i],low=d.temperature_2m_min?.[i],high=d.temperature_2m_max?.[i]
+   const dayLabel=date===today?'Today':new Date(date+'T12:00:00').toLocaleDateString([],{weekday:'short'})
+   const [kind,label]=condition(d.weather_code?.[i]),weatherIcon=mk('span','','ws-week-icon'),pop=mk('small',Number.isFinite(chance)&&chance>0?chance+'%':'','ws-pop')
+   weatherIcon.setAttribute('aria-label',(d.weather_label?.[i]||label)+(Number.isFinite(chance)?', '+chance+'% chance of precipitation':''));weatherIcon.setAttribute('role','img')
+   const graphic=mk('span');paintIcon(graphic,kind);weatherIcon.append(graphic,pop)
+   const track=mk('span','','ws-range-track'),fill=mk('i')
+   track.setAttribute('aria-hidden','true')
+   if(Number.isFinite(low)&&Number.isFinite(high)&&high>=low){
+    fill.style.left=pct(low)+'%';fill.style.width=Math.max(1,pct(high)-pct(low))+'%';track.append(fill)
+    if(date===today&&Number.isFinite(now)&&now>=low&&now<=high){
+     const pin=mk('b');pin.style.left=pct(now)+'%';track.append(pin)
+    }
+   }
+   row.append(mk('strong',dayLabel),weatherIcon,mk('span',unitTemp(low),'ws-week-low'),track,mk('strong',unitTemp(high),'ws-week-high'));week.append(row)
   }
-  summary.textContent=dates.length?'Seven-day forecast · Open-Meteo':'Weekly forecast unavailable'
+  outlook.textContent=dates.length?dates.length+' days · '+provider:'Weekly forecast unavailable'
+ }
+ const timeParts=v=>typeof v==='string'?v.match(/T(\d{2}):(\d{2})/):null
+ function minutes(v){const m=timeParts(v);return m?+m[1]*60+ +m[2]:null}
+ function timeLabel(v){const m=timeParts(v);return m?(+m[1]%12||12)+':'+m[2]+(+m[1]<12?' AM':' PM'):'—'}
+ function drawDetails(data,first){
+  const w=data.current||{},d=data.daily||{},h=data.hourly||{},today=w.time?.slice(0,10)
+  const day=d.time?.indexOf(today)??-1
+  const start=day>=0?d.sunrise?.[day]:null,end=day>=0?d.sunset?.[day]:null
+  const s=minutes(start),e=minutes(end),n=minutes(w.time)
+  daylight.hidden=!(s!==null&&e!==null&&e>s)
+  sunTimes.replaceChildren()
+  if(!daylight.hidden){
+   for(const [title,value] of [['Sunrise',start],['Sunset',end]]){
+    const col=mk('div');col.append(mk('small',title),mk('strong',timeLabel(value)));sunTimes.append(col)
+   }
+   sunPoint.hidden=n===null;sunPoint.style.left=(Math.max(0,Math.min(1,((n??s)-s)/(e-s)))*100)+'%'
+   sunTrack.setAttribute('aria-label','Sunrise and sunset shown in local time')
+  }
+  const val=k=>first>=0?h[k]?.[first]:null
+  const round=(x,unit)=>Number.isFinite(x)?Math.round(x)+unit:null
+  const visible=val('visibility'),unit=data.hourly_units?.visibility
+  const miles=Number.isFinite(visible)?unit==='m'?visible/1609.344:unit==='km'?visible/1.609344:unit==='ft'?visible/5280:unit==='mi'?visible:null:null
+  const pressure=val('pressure_msl')
+  const dew=val('dew_point_2m'),uv=val('uv_index'),gust=val('wind_gusts_10m')
+  const metrics=[
+   ['UV index',Number.isFinite(uv)?uv.toFixed(1):null,'Hourly forecast'],
+   ['Visibility',miles!==null?(miles<1?miles.toFixed(1):miles.toFixed(0))+' mi':null,'Hourly forecast'],
+   ['Pressure',Number.isFinite(pressure)?(pressure*.02953).toFixed(2)+' inHg':null,'Sea level'],
+   ['Dew point',Number.isFinite(dew)?temp(dew):null,'Hourly forecast'],
+   ['Wind gusts',round(gust,' mph'),'Hourly forecast'],
+   ['Cloud cover',round(val('cloud_cover'),'%'),'Hourly forecast']
+  ].filter(([,value])=>value!==null)
+  moreGrid.replaceChildren()
+  more.hidden=!metrics.length
+  for(const [name,value,caption] of metrics){
+   const tile=mk('div','','ws-more-tile'), details=mk('dd')
+   details.append(mk('strong',value),mk('small',caption));tile.append(mk('dt',name),details);moreGrid.append(tile)
+  }
  }
  const updatedLabel=t=>String(t||'').replace('T',' ')
 
  function showCurrent(w){
   const [icon,label]=condition(w?.weather_code,w?.is_day!==0)
   const headerTemp=$('temperature').textContent.trim()
-  const shared=Number.isFinite(currentF)&&/\d/.test(headerTemp)
+  const shared=!lastForecastOnly&&Number.isFinite(currentF)&&/\d/.test(headerTemp)
   temperature.textContent=shared?headerTemp.replace(/[FC]$/,''):unitTemp(w?.temperature_2m)
-  description.textContent=shared?$('weatherCondition').textContent:label
+  description.textContent=shared?$('weatherCondition').textContent:(w?.weather_label||label)
   paintIcon(art,icon)
  }
  function draw(data,direct){
   const w=data.current||{},d=data.daily||{},h=data.hourly||{}
-  lastCurrent=w
+  lastForecastOnly=!!data.forecastOnly;lastCurrent=w
   showCurrent(w)
   range.textContent='H: '+unitTemp(d.temperature_2m_max?.[0])+'   L: '+unitTemp(d.temperature_2m_min?.[0])
   const direction=Number.isFinite(w.wind_direction_10m)?((w.wind_direction_10m%360)+360)%360:null
@@ -128,19 +183,21 @@
   const start=w.time?.slice(0,13)+':00', first=(h.time||[]).findIndex(t=>t>=start)
   if(first>=0)for(let i=first;i<Math.min(first+12,h.time.length);i++){
    const time=h.time[i], hr=Number(time.slice(11,13)), [kind,detail]=condition(h.weather_code?.[i],h.is_day?.[i]!==0)
-   const row=mk('li'), clock=mk('time',i===first?'Now':(hr%12||12)+(hr<12?' AM':' PM')), icon=mk('span'), deg=mk('b',unitTemp(h.temperature_2m?.[i]))
-   clock.dateTime=time;icon.setAttribute('role','img');icon.setAttribute('aria-label',detail);paintIcon(icon,kind);row.append(clock,icon,deg);hourly.append(row)
+   const row=mk('li'), clock=mk('time',i===first?(data.forecastOnly?'This hour':'Now'):(hr%12||12)+(hr<12?' AM':' PM')), icon=mk('span'), deg=mk('b',unitTemp(h.temperature_2m?.[i]))
+   const chance=h.precipitation_probability?.[i]
+   clock.dateTime=time;icon.setAttribute('role','img');icon.setAttribute('aria-label',h.weather_label?.[i]||detail);paintIcon(icon,kind);row.append(clock,icon,deg,mk('small',Number.isFinite(chance)?chance+'%':'—','ws-hour-pop'));hourly.append(row)
   }
   hourly.hidden=!hourly.children.length
-  drawWeek(d)
-  status.textContent='Open-Meteo '+(direct?'(direct) ':'')+'· '+updatedLabel(w.time)+' local'
+  const provider=data.provider||'Open-Meteo'
+  drawWeek(d,provider,w.time?.slice(0,10),w.temperature_2m);drawDetails(data,first)
+  status.textContent=provider+(data.forecastOnly?' · Hourly forecast':direct?' (direct)':'')+' · '+updatedLabel(w.time)+' local'
  }
  async function load(keep=false){
   const seq=++request
   if(!keep){
-   lastCurrent=null;showCurrent(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();$('outlook').textContent='Loading forecast…'
+   lastForecastOnly=false;lastCurrent=null;showCurrent(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();outlook.textContent='Loading forecast…'
    for(const metric of [vector,speed,humidity,rain,feels])metric.textContent='—'
-   needle.hidden=true;meterFill.style.width='0%'
+   needle.hidden=true;meterFill.style.width='0%';week.replaceChildren();daylight.hidden=more.hidden=true
   }
   refresh.disabled=true;status.textContent='Updating weather…'
   try{
@@ -151,12 +208,17 @@
   }catch{
    if(seq===request&&view.open){
     status.textContent=lastCurrent?'Could not refresh. Showing readings from '+updatedLabel(lastCurrent.time)+' local.':'Weather readings couldn’t load. Try Refresh weather.'
-    if(!lastCurrent)$('outlook').textContent='Weekly forecast unavailable'
+    if(!lastCurrent)outlook.textContent='Weekly forecast unavailable'
    }
   }finally{if(seq===request)refresh.disabled=false}
  }
  document.addEventListener('pulse:local-weather',()=>{if(view.open)showCurrent(lastCurrent)})
  for(const id of ['tempUnit'])$(id).addEventListener('change',()=>{if(view.open)load(true)})
- opener.onclick=()=>{if(view.open)return;try{openWeather()}finally{if(view.open)load()}}
+ if(typeof pinInsideMainPage==='function'&&fullAppPreview)pinInsideMainPage(view)
+ opener.onclick=()=>{
+  if(view.open)return
+  if(!has()){setLocationPanel(true,true);return}
+  view.showModal();title.focus({preventScroll:true});view.scrollTop=0;load()
+ }
  view.addEventListener('close',()=>{request++})
 })()

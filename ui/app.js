@@ -12,7 +12,7 @@ let version=0,lookup=0,busy=false,next=0,filter='all',limit=30,source='',items=[
 prefs.displayMode??='system';
 prefs.auto??=true;prefs.radius||=25;prefs.minutes||=15
 $('radius').value=prefs.radius;put('radiusValue',prefs.radius);$('auto').checked=!!prefs.auto
-const has=()=>Number.isFinite(prefs.lat)&&Number.isFinite(prefs.lon)
+const has=()=>Number.isFinite(prefs.lat)&&Math.abs(prefs.lat)<=90&&Number.isFinite(prefs.lon)&&Math.abs(prefs.lon)<=180
 const previewQuery=new URLSearchParams()
 const fullAppPreview=previewQuery.get('fullPreview')!=='0'
 const localToolsPreview=fullAppPreview&&previewQuery.get('localTools')!=='0'
@@ -25,13 +25,15 @@ if(fullAppPreview)document.documentElement.classList.add('full-app-preview')
 const previewGps=previewQuery.get('previewArea')==='live'&&(fullAppPreview||previewQuery.get('weatherPreview')==='radar-first'||previewQuery.get('readerPreview')==='quiet'||previewQuery.get('eventsPreview')==='1')
 let previewLocationPending=previewGps,previewLocationLabel=''
 async function api(route,more={}){
+ if(route!=='place'&&!has())throw Error('Choose a location first')
  const {lat,lon,radius}=prefs
- const res=await fetch('/api/'+route+'?'+new URLSearchParams({lat,lon,radius,...more}),{cache:'no-store',signal:AbortSignal.timeout(24000)})
+ const res=await fetch('/api/'+route+'?'+new URLSearchParams(route==='place'?more:{lat,lon,radius,...more}),{cache:'no-store',signal:AbortSignal.timeout(24000)})
  if(!res.ok)throw Error('Unavailable')
  return res.json()
 }
 function apply(place,{persist=true}={}){
- lookup++;put('statusBanner','');setLocationPanel(false);Object.assign(prefs,place);areaName=prefs.city||'';areaState=prefs.state||'';if(persist)save()
+ if(!Number.isFinite(place?.lat)||Math.abs(place.lat)>90||!Number.isFinite(place?.lon)||Math.abs(place.lon)>180)throw Error('Invalid location')
+ lookup++;put('statusBanner','');Object.assign(prefs,place);finishLocationPrompt();setLocationPanel(false);areaName=prefs.city||'';areaState=prefs.state||'';if(persist)save()
  put('locationName',place.gps?'Your current location':[place.city,place.state].filter(Boolean).join(', ')||place.place)
  put('locationMeta',place.lat.toFixed(3)+', '+place.lon.toFixed(3));put('weatherPlace',$('locationName').textContent)
  source='';$('query').value='';scan()
@@ -43,9 +45,9 @@ $('locationForm').onsubmit=async e=>{
  catch{if(k===lookup){put('statusBanner','Could not find that place. Try a US city and state, or Locate me.');toast('Location unchanged')}}
 }
 $('gpsBtn').onclick=()=>{
- if(!navigator.geolocation)return toast('Enter a city instead.')
+ if(!navigator.geolocation){put('statusBanner','Enter a city or ZIP to continue.');return}
  let k=++lookup;put('gpsBtn','Locating…')
- navigator.geolocation.getCurrentPosition(({coords:c})=>{put('gpsBtn','◎ Locate me');if(k===lookup)apply({lat:+c.latitude.toFixed(4),lon:+c.longitude.toFixed(4),city:'',state:'',gps:true})},()=>{put('gpsBtn','◎ Locate me');toast('Location unavailable. Enter a city instead.')},{timeout:12000})
+ navigator.geolocation.getCurrentPosition(({coords:c})=>{put('gpsBtn','◎ Locate me');if(k===lookup)apply({lat:+c.latitude.toFixed(4),lon:+c.longitude.toFixed(4),city:'',state:'',gps:true})},()=>{put('gpsBtn','◎ Locate me');if(k===lookup){put('statusBanner','Location wasn’t shared. Enter a city or ZIP to continue.');$('locationInput').focus()}},{timeout:12000})
 }
 $('radius').oninput=e=>{put('radiusValue',e.target.value)}
 $('radius').onchange=e=>{prefs.radius=+e.target.value;save();source='';if(has()){clearTimeout(timer);timer=setTimeout(scan,350)}}
@@ -171,24 +173,24 @@ async function scan(){
  let v=++version;busy=true;next=0;limit=30;alerts=null
  const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
  let diskRows=[]
- try{const x=JSON.parse(localStorage.getItem('localPulseLastNews'));if(x?.key===key&&Array.isArray(x.items)&&Date.now()-x.at<86400000)diskRows=x.items}catch{}
+ try{const x=JSON.parse(localStorage.getItem('localPulseLastLocalNewsQualifiedV2'));if(x?.key===key&&Array.isArray(x.items)&&Date.now()-x.at<86400000)diskRows=x.items}catch{}
  const cachedRows=lastArea===key&&items.length?items:diskRows
  newsFromCache=false
  lastArea=key
  const providers=publishersFor(prefs)
- let area=null,received=[],done=0
+ let area=null,countyNews=null,received=[]
  function update(final=false){
   if(v!==version)return
   const seen=new Set()
-  const fresh=[...received,...(area?.items||[])]
+  const fresh=[...received,...(countyNews?.items||[]),...(area?.items||[])]
   items=[...fresh,...cachedRows.filter(x=>Date.now()-x.time<86400000*7)].filter(x=>{
    const k=x.title.toLowerCase().replace(/[^a-z0-9]/g,'')
    if(seen.has(k))return false
    seen.add(k);return true
   }).sort((a,b)=>b.time-a.time).slice(0,600)
-  news={outlets:[...providers.map(([,name])=>({name})),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success,warnings:[...(area?.warnings||[])]}
+  news={outlets:[...providers.map(([,name])=>({name})),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success||countyNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
   newsFromCache=!fresh.length&&items.length>0
-  if(final&&fresh.length)try{localStorage.setItem('localPulseLastNews',JSON.stringify({key,at:Date.now(),items:items.slice(0,60)}))}catch{}
+  if(final&&fresh.length)try{localStorage.setItem('localPulseLastLocalNewsQualifiedV2',JSON.stringify({key,at:Date.now(),items:items.slice(0,60)}))}catch{}
   if(final&&newsFromCache)news.warnings.push('Showing previously loaded headlines.')
   stats();render()
   put('summary',items.length?items.length+' headlines from '+[...counts.values()].filter(Boolean).length+' sources.'+(final?'':' Checking more sources…'):final?(news.success?'No recent matches.':'No feeds responded. Try again shortly.'):'Checking nearby publishers…')
@@ -200,6 +202,11 @@ async function scan(){
   if(d)received.push(...d.items)
   log(name+(d?' · '+d.items.length+' headlines':' · unavailable'))
   update()
+ })
+ const publisherLookup=api('news-agent',{kind:'local-publishers',city:prefs.city||''}).catch(()=>null).then(result=>{
+  if(v!==version)return
+  countyNews=result;update()
+  if(result?.county)log(result.county+' publisher feeds · '+(result.items?.length||0)+' headlines')
  })
  $('run').disabled=true;put('run','Scanning…');put('summary','Finding nearby towns, publishers and stories…');log('Scan started · '+prefs.radius+' mi')
  currentF=null;put('temperature','--°');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','National Weather Service');document.dispatchEvent(new Event('pulse:local-weather'))
@@ -215,9 +222,10 @@ async function scan(){
   document.dispatchEvent(new Event('pulse:local-weather'))
  })
  const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();if(!a)log('NWS alert check failed')}})
- const p=prefs.city?prefs:await point
+ const p=prefs.city?prefs:await Promise.any([point,api('area-label')].map(p=>p.then(x=>{if(!x?.city)throw Error('Place label unavailable');return x}))).catch(()=>null)
  if(v===version&&p){
   areaName=p.city||'';areaState=p.state||''
+  if(prefs.gps&&areaName){prefs.city=areaName;prefs.state=areaState;if(!previewGps)save()}
   if(previewGps&&prefs.gps&&areaName)put('weatherPlace',[areaName,areaState].filter(Boolean).join(', '))
  }
  if(v!==version)return
@@ -225,7 +233,7 @@ async function scan(){
  if(v!==version)return
  area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}
  update()
- await Promise.all([...direct,weather,check]);if(v!==version)return
+ await Promise.all([...direct,publisherLookup,weather,check]);if(v!==version)return
  update(true);log($('summary').textContent);news.warnings.forEach(log)
  busy=false;if(crashMap&&filter==='traffic')refreshPins();put('last','Last scan · '+stamp(Date.now()));put('run','Run scout now');$('run').disabled=false;render();schedule()
 }

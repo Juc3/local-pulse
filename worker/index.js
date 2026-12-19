@@ -164,7 +164,37 @@ async function direct(id){
  })
  return {name,items:rows}
 }
+const stateLabels='AL Alabama|AK Alaska|AZ Arizona|AR Arkansas|CA California|CO Colorado|CT Connecticut|DE Delaware|DC District of Columbia|FL Florida|GA Georgia|HI Hawaii|ID Idaho|IL Illinois|IN Indiana|IA Iowa|KS Kansas|KY Kentucky|LA Louisiana|ME Maine|MD Maryland|MA Massachusetts|MI Michigan|MN Minnesota|MS Mississippi|MO Missouri|MT Montana|NE Nebraska|NV Nevada|NH New Hampshire|NJ New Jersey|NM New Mexico|NY New York|NC North Carolina|ND North Dakota|OH Ohio|OK Oklahoma|OR Oregon|PA Pennsylvania|RI Rhode Island|SC South Carolina|SD South Dakota|TN Tennessee|TX Texas|UT Utah|VT Vermont|VA Virginia|WA Washington|WV West Virginia|WI Wisconsin|WY Wyoming'.split('|').map(x=>[x.slice(0,2),x.slice(3)])
+const placeWords=s=>String(s||'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim()
+const escapePlace=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')
+const ambiguousPlace=new Set(['bay','cash','bono','lake','orange','state','city','park','center','centre','central','hope','hector','success','welcome','fairview','springfield','madison','portland','salem','jackson','columbus','washington','richmond','newport','greenville','lexington','clinton','paris','london','boston','memphis'])
+function localStoryEvidence(row,names,city,state){
+ const raw=String(row?.title||'')
+ if(!raw||/^(?:myspace|surfline)(?:\.com)?$/i.test(String(row.source||'').trim())||/\b(?:surf report|surf forecast|surf cams?)\b/i.test(raw))return false
+ const title=placeWords(raw),current=placeWords(city)
+ const target=stateLabels.find(([code,name])=>[code.toLowerCase(),placeWords(name)].includes(placeWords(state)))
+ const otherStates=target?stateLabels.filter(x=>x!==target):[]
+ return names.some(place=>{
+  const word=placeWords(place)
+  if(word.length<3||!(' '+title+' ').includes(' '+word+' '))return false
+  const placeRx=word.split(' ').map(escapePlace).join('[\\s.]+')
+  const isQualified=([code,name])=>new RegExp('\\b'+placeRx+'\\s*(?:,\\s*|\\s+)'+escapePlace(name)+'\\b','i').test(raw)||
+   new RegExp('(?:^|[^A-Za-z])'+placeRx+'\\s*,\\s*'+code+'\\b','i').test(raw)||
+   new RegExp('(?:^|[^A-Za-z])'+placeRx+'\\s+'+code+'\\b','i').exec(raw)?.[0].trim().endsWith(code)
+  if(otherStates.some(isQualified))return false
+  if(target&&isQualified(target))return true
+  // Do not confuse Bay, AR with Bay Area or a place mention in a publisher's name.
+  const whole=word.includes(' ')
+  const strong=whole?word.length>=8:word.length>=(word===current?5:7)
+  if(!strong||ambiguousPlace.has(word))return false
+  return !new RegExp('\\b'+placeRx+'\\s+(?:bay|area|forecast|report)\\b','i').test(raw)||whole
+ })
+}
 async function scan(lat,lon,r,city,state){
+ const safe=s=>s.replace(/[^\p{L} .'-]/gu,'').trim().slice(0,65)
+ const rss=q=>cached('rss'+q,60000,async()=>parse(await read('https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q='+enc(q+' when:7d'),8500,false)))
+ const exactQuery=safe(city)?'"'+safe(city)+'" '+safe(state):''
+ const exact=exactQuery?rss(exactQuery).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'})):null
  let warnings=[],area=await cached('a'+[lat,lon,r],43200000,()=>discover(lat,lon,r)).catch(()=>null)
  if(!area){warnings.push('Area directory unavailable. Coverage is limited.');area={towns:[],outlets:[]}}
  const {towns,outlets}=area
@@ -172,19 +202,19 @@ async function scan(lat,lon,r,city,state){
   if(!towns.some(t=>t.name==='Jonesboro'))towns.push({name:'Jonesboro',pop:80000,dist:miles(lat,lon,35.8423,-90.7043)})
   if(!state)state='Arkansas'
  }
- let safe=s=>s.replace(/[^\p{L} .'-]/gu,'').slice(0,65)
  let names=[...new Set([city,...towns.slice(0,8).map(t=>t.name),...[...towns].sort((a,b)=>b.pop-a.pop).slice(0,12).map(t=>t.name)].filter(Boolean).map(safe).filter(Boolean))]
  if(!names.length)throw Error('Set a city to search')
- let queries=[]
- for(let i=0;i<names.length;i+=4)queries.push('('+names.slice(i,i+4).map(n=>'"'+n+'"').join(' OR ')+') '+safe(state))
+ const townQueries=[]
+ for(let i=0;i<names.length;i+=4)townQueries.push('('+names.slice(i,i+4).map(n=>'"'+n+'"').join(' OR ')+') '+safe(state))
  let hosts=[...new Set(outlets.map(x=>x.host).filter(h=>/^[a-z0-9.-]+$/i.test(h)))].slice(0,16)
- for(let i=0;i<hosts.length;i+=4)queries.push('('+hosts.slice(i,i+4).map(h=>'site:'+h).join(' OR ')+')')
- queries.unshift('"'+names[0]+'" '+safe(state))
- const results=await Promise.allSettled(queries.slice(0,6).map(q=>cached('rss'+q,60000,async()=>parse(await read('https://news.google.com/rss/search?hl=en-US&gl=US&ceid=US:en&q='+enc(q+' when:7d'),12000,false)))))
+ const outletQueries=[]
+ for(let i=0;i<hosts.length;i+=4)outletQueries.push('('+hosts.slice(i,i+4).map(h=>'site:'+h).join(' OR ')+')')
+ const queries=[{q:exactQuery||'"'+names[0]+'" '+safe(state),byOutlet:false},
+  ...outletQueries.slice(0,2).map(q=>({q,byOutlet:true})),...townQueries.map(q=>({q,byOutlet:false}))].slice(0,6)
+ const results=await Promise.all(queries.map(({q},i)=>i===0&&exact?exact:rss(q).then(value=>({status:'fulfilled',value}),()=>({status:'rejected'}))))
  let lists=results.map(x=>x.status==='fulfilled'?x.value:[]),ok=results.filter(x=>x.status==='fulfilled').length
  if(ok<results.length)warnings.push(ok?'Some searches timed out.':'Regional search unavailable.')
- const local=new Set([...towns.map(t=>t.name),...names,...outlets.map(t=>t.name)].map(n=>n.toLowerCase()).filter(n=>n.length>=3))
- const items=merge(lists.map((list,i)=>list.filter(x=>i>Math.ceil(names.length/4)||[...local].some(n=>(' '+x.title+' '+x.source+' ').toLowerCase().replace(/[^a-z0-9]+/g,' ').includes(' '+n+' ')))))
+ const items=merge(lists.map(list=>list.filter(x=>localStoryEvidence(x,names,city,state))))
  return {towns,outlets,items,warnings,success:!!ok,queries:queries.length}
 }
 function inDistrict(x,y,ring){
@@ -366,10 +396,12 @@ export default {async fetch(req,env={}){
    }
    let lat=Number(q.get('lat')),lon=Number(q.get('lon')),r=Number(q.get('radius'))
    if(!q.has('lat')||!q.has('lon')||!(Math.abs(lat)<=90&&Math.abs(lon)<=180&&Number.isInteger(r)&&r>=1&&r<=200))return send({},400)
-   if(p==='/api/atmosphere'){
-    const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'7',temperature_unit:'fahrenheit',wind_speed_unit:'mph',precipitation_unit:'inch',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability,is_day',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset,rain_sum,showers_sum,weather_code,precipitation_probability_max'})
-    return send(await cached('atmosphere-station-week'+[lat,lon],120000,()=>read('https://api.open-meteo.com/v1/forecast?'+params,4500)))
+   if(p==='/api/area-label'){
+    const d=await cached('reverse-place:'+lat.toFixed(2)+','+lon.toFixed(2),86400000,()=>read('https://nominatim.openstreetmap.org/reverse?'+new URLSearchParams({format:'jsonv2',lat:lat.toFixed(2),lon:lon.toFixed(2),zoom:10,addressdetails:1}),3500))
+    const a=d?.address||{}
+    return send({city:a.city||a.town||a.village||a.municipality||'',state:a.state||''})
    }
+   if(p==='/api/atmosphere')return send(await weatherStationForecast(lat,lon,q.get('provider')==='nws'))
    if(p==='/api/restaurants-nearby'){
     try{return send(await nearbyMappedRestaurants(lat,lon,r))}
     catch{return send({error:'Restaurant map data unavailable'},503)}
@@ -419,6 +451,7 @@ export default {async fetch(req,env={}){
    }
    if(p==='/api/news-agent'){
     if(q.get('kind')==='events')return send(await localEvents(lat,lon,r))
+    if(q.get('kind')==='local-publishers')return send(await countyPublisherNews(lat,lon,q.get('city')||''))
     return send(await scan(lat,lon,r,q.get('city')||'',q.get('state')||''))
    }
    return send({},404)

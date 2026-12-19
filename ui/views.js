@@ -72,6 +72,20 @@ $('settingsBtn').onclick=()=>{
  $('settingsTitle').focus({preventScroll:true})
 }
 document.querySelectorAll('.done').forEach(b=>b.onclick=()=>b.closest('dialog').close())
+const firstLocation=$('firstLocation'), firstLocationPanel=$('locationPanel')
+const firstLocationHome=document.createComment('Location controls')
+firstLocationPanel.before(firstLocationHome)
+function promptForLocation(){
+ if(has()||previewLocationPending||firstLocation.open)return
+ firstLocation.append(firstLocationPanel);firstLocationPanel.hidden=false
+ firstLocation.showModal();$('firstLocationTitle').focus({preventScroll:true})
+}
+function finishLocationPrompt(){
+ if(!firstLocation.open)return
+ firstLocationHome.after(firstLocationPanel)
+ firstLocation.close()
+}
+firstLocation.addEventListener('cancel',e=>e.preventDefault())
 function setLocationPanel(show,focus=false){
  $('locationPanel').hidden=!show;$('pickArea').setAttribute('aria-expanded',String(show))
  if(show&&focus){$('locationPanel').scrollIntoView({block:'nearest'});$('locationInput').focus({preventScroll:true})}
@@ -250,4 +264,4 @@ document.querySelectorAll('nav [data-filter]').forEach((b,i)=>{
  path.setAttribute('d',paths[[0,2,3,4][i]]);icon.append(path);b.prepend(icon)
  b.addEventListener('click',()=>{if(has())window.scrollTo(0,0)})
 })
-theme();if(has()&&!previewLocationPending)apply(prefs);else if(!previewLocationPending)render();else put('statusBanner','Getting your current location for this preview…')
+theme();if(has()&&!previewLocationPending)apply(prefs);else if(!previewLocationPending){render();promptForLocation()}else put('statusBanner','Getting your current location for this preview…')

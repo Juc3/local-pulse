@@ -562,10 +562,10 @@ assert.match(settingsFocusScript,/settings.showModal\(\)\s*\$\('settingsTitle'\)
 assert(splitConsole.includes('#settings #settingsTitle:focus{outline:none}'))
 console.log('Settings opens on its heading instead of highlighting My Location')
 
-const weatherFocusScript=await (await get('/maps.js')).text()
+const weatherFocusScript=await (await get('/weather-station.js')).text()
 assert(html.includes('id="weather" class="page" aria-labelledby="weatherTitle"'))
-assert(html.includes('<h1 id="weatherTitle" tabindex="-1" autofocus>Weather radar</h1>'))
-assert(weatherFocusScript.includes("$('weather').showModal();$('weatherTitle').focus({preventScroll:true})"))
+assert(html.includes('<h1 id="weatherTitle" tabindex="-1" autofocus>Weather Station</h1>'))
+assert(weatherFocusScript.includes('view.showModal();title.focus({preventScroll:true})'))
 assert(splitConsole.includes('#weather #weatherTitle:focus{outline:none}'))
 console.log('Weather opens on its heading without highlighting a header control')
 for(const id of ['settingsAreaTitle','settingsAppearanceTitle','settingsFeedTitle','settingsSourcesTitle']){
@@ -709,13 +709,15 @@ console.log('Article cards no longer highlight on tap, hold, or scroll; reader t
 
 const station=await (await get('/weather-station.js')).text()
 const stationCss=await (await get('/weather-station.css')).text()
-assert.match(html,/weather-radar-first\.js[^>]*><\/script><script src="weather-station\.js/)
+assert.match(html,/<script src="weather-station\.js\?v=004-forecast-details/)
+assert.doesNotMatch(html,/id="radar"|weather-layer-atlas\.js|weather-radar-first\.js/)
 assert.match(stationCss,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
 assert.match(stationCss,/repeating-conic-gradient/)
 const weatherFixture={
  current:{temperature_2m:54,weather_code:61,is_day:1,apparent_temperature:52,time:'2026-12-18T10:00',wind_direction_10m:45,wind_speed_10m:8,relative_humidity_2m:92},
- hourly:{time:['2026-12-18T10:00','2026-12-18T11:00'],temperature_2m:[54,56],weather_code:[61,61],is_day:[1,1]},
- daily:{time:['2026-12-18','2026-12-19'],temperature_2m_max:[58,60],temperature_2m_min:[50,46],rain_sum:[.28],showers_sum:[.07],weather_code:[61,3],precipitation_probability_max:[80,10]}
+ hourly:{time:['2026-12-18T10:00','2026-12-18T11:00'],temperature_2m:[54,56],weather_code:[61,61],is_day:[1,1],precipitation_probability:[80,70],dew_point_2m:[50],visibility:[16093.44],pressure_msl:[1020],wind_gusts_10m:[15],uv_index:[2.3],cloud_cover:[85]},
+ hourly_units:{visibility:'m'},
+ daily:{time:['2026-12-18','2026-12-19'],sunrise:['2026-12-18T07:04'],sunset:['2026-12-18T16:49'],temperature_2m_max:[58,60],temperature_2m_min:[50,46],rain_sum:[.28],showers_sum:[.07],weather_code:[61,3],precipitation_probability_max:[80,10]}
 }
 const keepAtmosphereFetch=global.fetch
 global.fetch=async url=>{
@@ -735,15 +737,13 @@ function stationNode(tag,text='',cls=''){
   setAttribute(k,v){this.attributes[k]=v},style:{setProperty(){}},before(e){this.inserted??=[];this.inserted.push(e)},
   append(...es){this.children.push(...es)},replaceChildren(...es){this.children=es},addEventListener(k,v){this.hooks[k]=v}}
 }
-const wsElements=Object.fromEntries(['weather','forecastBtn','weatherTitle','temperature','weatherCondition','radarNotice','tempUnit','outlook','week'].map(id=>[id,stationNode('div')]))
+const wsElements=Object.fromEntries(['weather','forecastBtn','weatherTitle','weatherPlace','weatherContent','temperature','weatherCondition','tempUnit'].map(id=>[id,stationNode('div')]))
 wsElements.temperature.textContent='54°F';wsElements.weatherCondition.textContent='Light rain'
-wsElements.forecastBtn.onclick=()=>{wsElements.weather.open=true}
-const stationSelectors=Object.fromEntries(['.rf-stage','.rf-segments','.rf-location','.rf-area'].map(cls=>[cls,stationNode('div')]))
-const wxWindow=wsElements.weather
-wxWindow.querySelector=x=>stationSelectors[x]||wsElements[x.slice(1)]
+wsElements.weatherTitle.textContent='Weather Station'
+wsElements.weather.showModal=()=>{wsElements.weather.open=true};wsElements.weatherTitle.focus=()=>{}
 const wsForecastCalls=[]
 readerVm.runInNewContext(station,{
- $:id=>wsElements[id],fullAppPreview:true,previewQuery:new URLSearchParams(),node:stationNode,currentF:54,
+ $:id=>wsElements[id],fullAppPreview:true,has:()=>true,node:stationNode,currentF:54,
  temp:f=>Math.round(f)+'°F',prefs:{lat:35.8435,lon:-90.7044,radius:25},
  AbortController,URLSearchParams,setTimeout,clearTimeout,fetch:async url=>{
   wsForecastCalls.push(url)
@@ -752,27 +752,32 @@ readerVm.runInNewContext(station,{
  document:{addEventListener(){},createTextNode:x=>stationNode('text',x),createElementNS:(_,tag)=>stationNode(tag)}
 })
 assert.equal(wsElements.weatherTitle.textContent,'Weather Station')
-assert.equal(wsElements.radarNotice.inserted[0].cls,'ws-dashboard')
-assert.equal(wsElements.radarNotice.inserted[1].cls,'ws-radar-heading')
+assert.equal(wsElements.weatherContent.children[0].cls,'ws-dashboard')
+assert.equal(wsElements.weatherContent.children[1].attributes['aria-label'],'7-day forecast')
 wsElements.forecastBtn.onclick()
 await new Promise(setImmediate)
-const [stationHero,stationMetrics,stationHours]=wsElements.radarNotice.inserted[0].children
+const [stationHero,stationMetrics,hourSection]=wsElements.weatherContent.children[0].children
+const stationHours=hourSection.children[1]
+const [,weeklySection,daylightSection,moreSection]=wsElements.weatherContent.children
 assert.equal(stationHero.children[1].children[0].children[0].textContent,'54°')
 assert.equal(stationMetrics.children[0].children[1].children[1].textContent,'NE')
 assert.equal(stationMetrics.children[1].children[1].textContent,'92%')
 assert.equal(stationMetrics.children[2].children[1].textContent,'0.35″')
 assert.equal(stationMetrics.children[3].children[1].textContent,'52°')
 assert.equal(stationHours.children.length,2)
-assert.equal(wsElements.week.children.length,2)
-assert.equal(wsForecastCalls.length,2)
-const directForecast=new URL(wsForecastCalls[1])
+assert.equal(weeklySection.children[1].children.length,2)
+assert.equal(daylightSection.children[1].children[0].children[1].textContent,'7:04 AM')
+assert.equal(moreSection.children[1].children.length,6)
+assert.equal(stationHours.children[0].children[3].textContent,'80%')
+assert.equal(wsForecastCalls.length,1)
+const directForecast=new URL(wsForecastCalls[0])
 assert.equal(directForecast.hostname,'api.open-meteo.com')
 assert.equal(directForecast.searchParams.get('latitude'),'35.84')
 assert.equal(directForecast.searchParams.get('longitude'),'-90.70')
 assert.equal(directForecast.searchParams.get('forecast_days'),'7')
-assert.match(wsElements.outlook.textContent,/Open-Meteo/)
-assert.match(wsElements.radarNotice.inserted[0].children[3].children[0].textContent,/2026-12-18 10:00/)
-console.log('Weather Station renders live-schema instrument fields above the retained radar controls')
+assert.match(weeklySection.children[2].textContent,/Open-Meteo/)
+assert.match(wsElements.weatherContent.children[0].children[3].children[0].textContent,/2026-12-18 10:00/)
+console.log('Weather Station renders hourly chance, temperature ranges, daylight and forecast details with no radar')
 
 const mainSportMerge=readerVm.runInNewContext(feedTouchScript.slice(feedTouchScript.indexOf('function mergeFollowedSports'),feedTouchScript.indexOf('function render(){'))+';mergeFollowedSports')
 const sportsLocal={title:'Grizzlies win at home',url:'https://publisher.example/local',category:'news'}
@@ -803,36 +808,6 @@ sportCore.toggle('Memphis Grizzlies')
 assert.equal(mainRows.at(-1).length,0)
 assert.equal(mainQueries.length,1)
 console.log('Main Feed uses existing sports follows, removes duplicates, and clears unfollowed stories')
-
-const radarZoomSource=(await (await get('/maps.js')).text())
-assert.match(radarZoomSource,/touchZoom:true,dragging:true,zoomControl:false/)
-const radarZoomCss=(await (await get('/weather-radar-first.css')).text())
-assert(radarZoomCss.includes('#weather #radar.radar-map-interactive{touch-action:none}'))
-assert(radarZoomCss.includes('#weather #radar.radar-page-scroll{touch-action:pan-y;pointer-events:none}'))
-const radarClasses=new Set(),radarEvents={},radarButtons=[]
-const makeRadarControl=(tag,text='',cls='')=>{
- const control={tag,textContent:text,cls,children:[],attrs:{},setAttribute(k,v){this.attrs[k]=v},append(...x){this.children.push(...x)},after(){},remove(){}}
- if(tag==='button')radarButtons.push(control)
- return control
-}
-const radarMapControl={id:'radar',before(){},classList:{toggle:(k,on)=>on?radarClasses.add(k):radarClasses.delete(k),remove:(...ks)=>ks.forEach(k=>radarClasses.delete(k))}}
-const gestures=()=>({enabled:false,enable(){this.enabled=true},disable(){this.enabled=false}})
-let radarLevel=8
-const radarZoomFixture={
- getContainer:()=>radarMapControl,getZoom:()=>radarLevel,getMinZoom:()=>3,getMaxZoom:()=>10,
- setZoom(level){radarLevel=level;radarEvents['zoomend zoomlevelschange']()},
- on:(key,cb)=>{radarEvents[key]=cb},once:(key,cb)=>{radarEvents[key]=cb},
- dragging:gestures(),touchZoom:gestures(),doubleClickZoom:gestures()
-}
-readerVm.runInNewContext(radarZoomSource.slice(radarZoomSource.indexOf('function installRadarZoom'),radarZoomSource.indexOf('function setupRadar(m)'))+';installRadarZoom(mapFixture)',{node:makeRadarControl,mapFixture:radarZoomFixture})
-assert(radarZoomFixture.touchZoom.enabled&&radarClasses.has('radar-map-interactive'))
-const [radarOut,radarIn,radarMode]=radarButtons
-radarIn.onclick();assert.equal(radarLevel,9)
-radarIn.onclick();assert.equal(radarLevel,10);assert(radarIn.disabled)
-radarOut.onclick();assert.equal(radarLevel,9)
-radarMode.onclick();assert(!radarZoomFixture.touchZoom.enabled&&radarClasses.has('radar-page-scroll'))
-radarMode.onclick();assert(radarZoomFixture.touchZoom.enabled&&!radarClasses.has('radar-page-scroll'))
-console.log('Radar zoom responds to buttons and pinch mode; optional page scrolling releases map gestures')
 
 const localSourceJs=(await (await get('/app.js')).text())
 const localSourceFn=readerVm.runInNewContext(localSourceJs.slice(localSourceJs.indexOf('const localPublisherAreas='),localSourceJs.indexOf('async function scan()'))+';publishersFor')
@@ -909,3 +884,55 @@ global.fetch=saveEventFetch
 assert(eventUi.includes("api('news-agent',{kind:'events'})"))
 assert.match(eventUi,/key===areaKey\(\)&&detail.open/)
 console.log('Events switch to independent library listings when KAMU fails and reject out-of-area results')
+
+const countyNewsFetch=global.fetch
+let countyLookups=0, directRequests=0
+global.fetch=async (url,opts)=>{
+ const u=new URL(url)
+ if(u.hostname==='geocoding.geo.census.gov'){
+  countyLookups++
+  assert.equal(u.searchParams.get('x'),'-122.33')
+  return Response.json({result:{geographies:{Counties:[{GEOID:'53033',NAME:'King County'}]}}})
+ }
+ assert(u.hostname.endsWith('.com')||u.hostname.endsWith('.org')||u.hostname.endsWith('.net'))
+ assert.equal(opts.redirect,'error')
+ directRequests++
+ return new Response('<rss><channel><item><title>Test County News from '+u.hostname+'</title><link>https://'+u.hostname+'/local/county-test</link><pubDate>'+new Date().toUTCString()+'</pubDate></item><item><title>Unrelated external redirect</title><link>https://other.example/fake</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
+}
+assert.equal((await get('/api/news-agent?kind=local-publishers')).status,400)
+assert.equal(countyLookups+directRequests,0)
+const seattleDirect=await (await get('/api/news-agent?kind=local-publishers&lat=47.6062&lon=-122.3321&radius=25&city=Seattle')).json()
+assert.equal(seattleDirect.county,'King')
+assert.equal(countyLookups,0)
+assert(directRequests>0&&directRequests<=7)
+assert.equal(seattleDirect.items.length,directRequests)
+assert(seattleDirect.outlets.every(p=>p.status==='connected'))
+assert(!seattleDirect.items.some(x=>/Unrelated/.test(x.title)))
+global.fetch=countyNewsFetch
+assert.match(localSourceJs,/kind:'local-publishers'/)
+console.log('City outside the presets receives direct county publisher headlines with the general search absent')
+
+const localProofFetch=global.fetch
+const junkTitles=[
+ ['Waimea Bay Surf Report, Surf Forecast and Surf Cams','Surfline'],
+ ['Valdez Kofoed','MySpace'],
+ ['AccuWeather Forecast: Chilly nights, high surf along coast through weekend','ABC7 Bay Area'],
+ ['Jonesboro, Georgia police announce road closure','Atlanta News First'],
+ ['Jonesboro City Council schedules public hearing','Regional Desk'],
+ ['Bay, Arkansas library hosts a reading event','Regional Desk']
+]
+global.fetch=async url=>{
+ const u=new URL(url)
+ if(u.hostname==='query.wikidata.org')return Response.json({results:{bindings:[
+  {placeLabel:{value:'Bay'},dist:{value:'20'},type:{value:'http://www.wikidata.org/entity/Q3957'}},
+  {placeLabel:{value:'ABC7 Bay Area'},dist:{value:'1'},type:{value:'http://www.wikidata.org/entity/Q11032'},web:{value:'https://abc7news.com/'}}
+ ]}})
+ assert.equal(u.hostname,'news.google.com')
+ return new Response('<rss><channel>'+junkTitles.map(([title,src],i)=>'<item><title>'+title+'</title><source>'+src+'</source><link>https://news.google.com/rss/articles/region-'+i+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>').join('')+'</channel></rss>')
+}
+const checkedLocal=await (await get('/api/news-agent?lat=35.8411&lon=-90.7077&radius=25&city=Jonesboro&state=AR')).json()
+for(const [title] of junkTitles.slice(0,4))assert(!checkedLocal.items.some(x=>x.title===title),title)
+for(const [title] of junkTitles.slice(4))assert(checkedLocal.items.some(x=>x.title===title),title)
+global.fetch=localProofFetch
+assert.match(localSourceJs,/localPulseLastLocalNewsQualifiedV2/)
+console.log('Local feed rejects unrelated and wrong-state stories even in outlet-filtered results')

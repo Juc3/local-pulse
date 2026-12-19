@@ -11,9 +11,9 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
   <link rel="icon" href="icons/icon-192.png">
-  <link rel="stylesheet" href="styles.css">
+  <link rel="stylesheet" href="styles.css?v=004-local-publishers">
   <title>Local Pulse</title>
-<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="weather-atmosphere.css"><link rel="stylesheet" href="weather-radar-first.css?v=004-radar-zoom"><link rel="stylesheet" href="reader-preview.css?v=004-summary-reset"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css?v=004-glow-35"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css?v=004-glow-35"><link rel="stylesheet" href="clean-dock.css?v=004-no-story-highlight"><link rel="stylesheet" href="tilt-shine.css?v=004-themed-glare"><link rel="stylesheet" href="weather-station.css?v=004-station"></head>
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="reader-preview.css?v=004-summary-reset"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css?v=004-glow-35"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css?v=004-glow-35"><link rel="stylesheet" href="clean-dock.css?v=004-no-story-highlight"><link rel="stylesheet" href="tilt-shine.css?v=004-themed-glare"><link rel="stylesheet" href="weather-station.css?v=004-weather-fit"></head>
 <body>
   <div id="pull" role="status"><svg width="42" height="42" viewBox="0 0 48 48" fill="none" stroke="#70f1db" stroke-width="2.5"><path d="M24 7v6M5 22v9m38-9v9M16 38v4m16-4v4"/><circle cx="24" cy="6" r="3" fill="#70f1db"/><rect x="9" y="13" width="30" height="25" rx="9" fill="#0e2031"/><path d="M17 22v5m14-5v5m-11 4h8"/></svg><span id="pullText">Scouting for new reports</span></div><div class="app-shell">
     <section class="main-masthead" id="mainMasthead" aria-label="Local Pulse header"><header class="topbar">
@@ -24,7 +24,7 @@
       <button id="readingListBtn" type="button" hidden aria-label="Reading list" aria-haspopup="dialog" aria-controls="signalSaved"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2.7-9-1.5V19c4-1.2 7-.5 9 1.5 2-2 5-2.7 9-1.5V4.5c-4-1.2-7-.5-9 1.5Zm0 0v14.5"/></svg></button>
       <button class="icon-button filter" id="alertBtn" data-filter="alerts" aria-label="Weather alerts" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 18h18l-2-4V9a7 7 0 0 0-14 0v5zM10 21h4"/></svg></button>
     <button id="settingsBtn" aria-label="Settings">☰</button></header>
-<div class="strip"><button id="pickArea" aria-controls="locationPanel" aria-expanded="true">Choose location</button><button id="forecastBtn" aria-haspopup="dialog" aria-controls="weather" aria-label="Weather radar and weekly forecast"><span id="weatherIcon">☁</span> Weather <span id="temperature"></span><span aria-hidden="true">›</span></button></div>
+<div class="strip"><button id="pickArea" aria-controls="locationPanel" aria-expanded="true">Choose location</button><button id="forecastBtn" aria-haspopup="dialog" aria-controls="weather" aria-label="Open Weather Station"><span id="weatherIcon">☁</span> Weather <span id="temperature"></span><span aria-hidden="true">›</span></button></div>
 </section>
 <dialog id="settings" class="page" aria-labelledby="settingsTitle"><div class="line"><h1 id="settingsTitle" tabindex="-1" autofocus>Settings</h1><button class="done">Done</button></div>
 <div class="settings-stack">
@@ -65,16 +65,15 @@
 <div class="settings-footer"><button id="reset">Reset appearance</button>
 <p class="app-version">Version 0.0.4 · Changes save on this device</p></div>
 </div></dialog>
-<dialog id="weather" class="page" aria-labelledby="weatherTitle"><div class="line"><h1 id="weatherTitle" tabindex="-1" autofocus>Weather radar</h1><button class="done">Done</button></div><p id="weatherPlace"></p><section id="weatherCard"><b id="weatherCondition">Updating…</b><span id="weatherDetail"></span><small id="weatherUpdated"></small></section><button hidden id="radarNotice">Street map incomplete · Retry</button><div id="radar"></div><div class="line"><button id="play">Play</button><input type="range" aria-label="Radar time" id="frames" min="0" max="0"><span id="frameTime"></span></div>
-<fieldset id="radarLayers"><legend>Map layers and playback</legend>
-<label><input type="checkbox" id="radarPrecip" checked> Precipitation</label>
-<label><input type="checkbox" id="radarRoads" checked> Street map</label>
-<label>Radar opacity <input type="range" min="20" max="100" value="78" id="radarOpacity"></label>
-<label>Playback speed <select id="radarSpeed"><option value="650">Fast</option><option value="1000" selected>Normal</option><option value="1700">Slow</option></select></label>
-</fieldset>
-<p id="radarStatus" role="status"></p><a href="https://radar.weather.gov/" target="_blank" rel="noopener">National Weather Service radar</a><h2>Seven-day forecast</h2><p id="outlook"></p><div id="week"></div><p>Forecast by <a href="https://open-meteo.com/">Open-Meteo</a> · Radar by <a href="https://mesonet.agron.iastate.edu/docs/nexrad_mosaic/">Iowa State IEM</a></p></dialog>
+<dialog id="weather" class="page" aria-labelledby="weatherTitle">
+ <div class="line"><h1 id="weatherTitle" tabindex="-1" autofocus>Weather Station</h1><button class="done" aria-label="Close weather">×</button></div>
+ <p id="weatherPlace"></p>
+ <section id="weatherCard" hidden><b id="weatherCondition">Updating…</b><span id="weatherDetail"></span><small id="weatherUpdated"></small></section>
+ <div id="weatherContent"></div>
+</dialog>
 
     <main>
+      <dialog id="firstLocation" aria-labelledby="firstLocationTitle"><h2 id="firstLocationTitle" tabindex="-1" autofocus>Where should Local Pulse look?</h2><p>Use your current location or enter a US city or ZIP. Local sources won't load until you choose.</p></dialog>
       <section id="locationPanel" class="location-card">
         <div class="eyebrow">YOUR LOCAL AREA</div>
         <div class="location-row">
@@ -157,6 +156,6 @@
   <div id="reactions" role="group" aria-label="Story reactions" hidden></div></div>
 </dialog>
 <div id="toast" class="toast" role="status"></div>
-  <script src="leaflet.js"></script><script src="app.js?v=004-source-backups"></script><script src="maps.js?v=004-radar-zoom"></script><script src="reader.js?v=004-no-story-highlight"></script><script src="views.js?v=004-settings"></script><script src="sticky-masthead.js?v=004-title-focus"></script><script src="weather-atmosphere.js"></script><script src="weather-rf-layers.js"></script><script src="weather-radar-first.js"></script><script src="weather-station.js?v=004-station-forecast"></script><script src="reader-preview.js?v=004-summary-reset"></script><script src="home-recap.js"></script><script src="my-sports.js?v=004-sports-feed"></script><script src="events-preview.js?v=004-source-backups"></script><script src="local-tools.js?v=004-area-events"></script>
+  <script src="leaflet.js"></script><script src="app.js?v=004-local-publishers"></script><script src="maps.js?v=004-no-weather-radar"></script><script src="reader.js?v=004-no-story-highlight"></script><script src="views.js?v=004-local-publishers"></script><script src="sticky-masthead.js?v=004-title-focus"></script><script src="weather-station.js?v=004-forecast-details"></script><script src="reader-preview.js?v=004-summary-reset"></script><script src="home-recap.js"></script><script src="my-sports.js?v=004-sports-feed"></script><script src="events-preview.js?v=004-source-backups"></script><script src="local-tools.js?v=004-area-events"></script>
 <script src="world-news.js?v=004-my-sports"></script><script src="reading-list.js?v=004-book-all-tabs"></script><script src="tilt-shine.js?v=004-upright-side-tilt"></script></body>
 </html>

@@ -16,7 +16,7 @@
  clip-path:polygon(47% 4%,54% 4%,77% 100%,67% 100%,61% 79%,38% 79%,31% 100%,21% 100%,47% 4%,44% 53%,57% 53%,50% 23%,44% 53%,41% 64%,39% 71%,60% 71%,58% 64%,41% 64%);
 }
 #weather .ws-dashboard{
- display:grid;gap:.55rem;padding:.65rem;background:linear-gradient(155deg,var(--head),var(--ws-deep) 52%,var(--paper));
+ display:grid;grid-template-columns:minmax(0,1fr);gap:.55rem;padding:.65rem;background:linear-gradient(155deg,var(--head),var(--ws-deep) 52%,var(--paper));
  border:1px solid var(--line);border-radius:1.25rem;color:var(--onhead);
 }
 #weather .ws-hero{
@@ -58,8 +58,62 @@
 #weather .ws-hours{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(3rem,25%);margin:0;padding:.5rem .15rem;list-style:none;overflow-x:auto;scroll-snap-type:x proximity}
 #weather .ws-hours li{display:grid;justify-items:center;gap:.1rem;scroll-snap-align:start;font-size:.86rem}
 #weather .ws-hours svg{display:block;width:1.75rem;height:1.75rem}
-#weather .ws-footer{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:0 .2rem}
+#weather .ws-footer{display:flex;justify-content:space-between;align-items:center;gap:.4rem;padding:0 .2rem;flex-wrap:wrap}
 #weather .ws-status{font-size:.72rem;line-height:1.2;margin:0}
 #weather .ws-footer .rf-btn{flex:none}
 #weather .ws-radar-heading{display:flex;align-items:center;justify-content:space-between;gap:.4rem;margin:1.15rem 0 .45rem}
 #weather .ws-radar-heading h2{margin:0}
+
+/* Forecast-only Weather Station, using the selected Local Pulse palette. */
+#weather.forecast-details{
+ background:radial-gradient(ellipse at 52% -14%,color-mix(in srgb,var(--head) 34%,var(--paper)),transparent 48%),var(--paper);
+ color:var(--ink);padding:calc(.7rem + env(safe-area-inset-top)) var(--weather-side,clamp(.75rem,3vw,1.35rem)) calc(1.5rem + env(safe-area-inset-bottom));
+ --ws-detail-bg:color-mix(in srgb,var(--head) 9%,var(--paper));--ws-detail-line:color-mix(in srgb,var(--head) 34%,var(--line));
+}
+#weather.forecast-details .done{width:44px;height:44px;font-size:1.5rem;border-radius:50%;padding:0}
+#weather #weatherContent{width:min(100%,42rem);min-width:0;margin:.55rem auto 0;display:grid;grid-template-columns:minmax(0,1fr);gap:.65rem}
+#weather .ws-location{min-height:44px;max-width:100%;color:inherit;background:transparent;box-shadow:none;border:0;text-align:left;padding:0 1.4rem 0 0}
+#weather .ws-location p{overflow-wrap:anywhere;margin:0;font-size:1.18rem;font-weight:740}
+#weather .ws-location{position:relative}
+#weather .ws-location::after{content:'⌄';position:absolute;right:.25rem;top:50%;transform:translateY(-50%);opacity:.7;font-size:.85rem}
+#weather .ws-hour-panel{padding:.45rem .5rem .12rem;background:transparent;border:0}
+#weather .ws-hour-panel h2{margin:0 0 .32rem;font-size:.87rem;text-transform:uppercase;letter-spacing:.04em;color:inherit}
+#weather .ws-hours{min-width:0;max-width:100%;grid-auto-columns:minmax(3.35rem,20%);border-radius:.68rem;padding:.48rem .12rem;scrollbar-width:thin}
+#weather .ws-hours li{min-height:4.65rem;gap:.12rem}
+#weather .ws-hours time{font-weight:660}
+#weather .ws-hour-pop,#weather .ws-pop{font-size:.74rem;color:var(--ws-water);min-height:1rem;font-weight:750}
+#weather .ws-footer .rf-btn{min-height:44px;border-radius:999px}
+#weather .ws-detail:not(.ws-hour-panel){background:linear-gradient(145deg,color-mix(in srgb,var(--head) 12%,var(--paper)),var(--ws-detail-bg));border:1px solid var(--ws-detail-line);border-radius:1rem;padding:.7rem .8rem}
+#weather .ws-detail{min-width:0;overflow-wrap:anywhere}
+#weather .ws-detail>h2{font:760 1.06rem/1.15 var(--headline-font),system-ui,sans-serif;margin:0 0 .28rem}
+#weather .ws-week{padding:0;margin:0;list-style:none}
+#weather .ws-week-row{display:grid;grid-template-columns:minmax(2.65rem,.82fr) 2.7rem minmax(1.45rem,.47fr) minmax(.85rem,2fr) minmax(1.45rem,.47fr);align-items:center;gap:.3rem;min-height:3.05rem;border-top:1px solid var(--line)}
+#weather .ws-week-row strong{font-size:.97rem}
+#weather .ws-week-low{color:var(--muted);text-align:right;font-weight:660}
+#weather .ws-week-high{text-align:right}
+#weather .ws-week-icon{display:grid;place-items:center;line-height:1;color:var(--ink)}
+#weather .ws-week-icon svg{width:1.48rem;height:1.48rem;display:block}
+#weather .ws-pop{color:color-mix(in srgb,var(--ink) 56%,#159bcd);line-height:.8;min-height:.66rem}
+#weather .ws-range-track{display:block;position:relative;isolation:isolate;height:6px;border-radius:10px;background:color-mix(in srgb,var(--ink) 14%,transparent)}
+#weather .ws-range-track i{position:absolute;top:0;height:100%;max-width:100%;border-radius:10px;background:linear-gradient(90deg,color-mix(in srgb,var(--accent) 34%,#39a9e5),color-mix(in srgb,var(--accent) 50%,#ffcf68))}
+#weather .ws-range-track b{position:absolute;top:50%;width:9px;height:9px;border:1px solid #30272b;border-radius:50%;background:#fff;transform:translate(-50%,-50%)}
+#weather .ws-subtitle{color:var(--muted);font-size:.78rem;margin:.3rem 0 0}
+#weather .ws-sun-times{display:flex;justify-content:space-between;gap:1rem;margin:.45rem 0}
+#weather .ws-sun-times>div{display:grid;gap:.08rem}
+#weather .ws-sun-times>div:last-child{text-align:right}
+#weather .ws-sun-times small,#weather .ws-more small{color:var(--muted)}
+#weather .ws-sun-times strong{font-size:1.4rem}
+#weather .ws-sun-track{height:.38rem;border-radius:24px;position:relative;background:linear-gradient(90deg,#ffb67a,#f7d98a,#b18ad5);margin:.62rem 2px .25rem}
+#weather .ws-sun-track i{position:absolute;top:50%;width:12px;height:12px;border-radius:100%;background:#fff3d8;border:1px solid #6c5036;transform:translate(-50%,-50%)}
+#weather .ws-more{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem;margin:.52rem 0 0}
+#weather .ws-more-tile{padding:.52rem;border-radius:.6rem;background:color-mix(in srgb,var(--ink) 4%,transparent);border:1px solid var(--line);min-width:0}
+#weather .ws-more-tile dt{font-weight:680;font-size:.85rem}
+#weather .ws-more-tile dd{margin:0;display:grid;gap:.1rem}
+#weather .ws-more-tile strong{font-size:clamp(1.18rem,6vw,1.55rem)}
+/* Leave the last readings above the fixed dock, even in short viewports. */
+.full-app-preview #weather.forecast-details.has-main-page-dock{
+ padding-bottom:calc(var(--app-dock-height,calc(74px + env(safe-area-inset-bottom))) + 1.25rem);
+}
+#weather .ws-sun-times>div{min-width:0}
+#weather .ws-week-low,#weather .ws-week-high{white-space:nowrap;font-variant-numeric:tabular-nums}
+#weather.forecast-details [hidden]{display:none!important}
