@@ -92,6 +92,44 @@ const feeds={
  nea:['NEA Report','https://neareport.com/feed/'],
  jrn:['Jonesboro Right Now','https://jonesbororightnow.com/news/feed/']
 }
+
+// A short public publisher description, never the publisher page body.
+async function publisherDescription(id,story){
+ try{
+  const page=new URL(story.url)
+  const host=page.hostname.replace(/^www\./,'')
+  if(page.protocol!=='https:'||page.username||page.password||page.port||host!==new URL(feeds[id][1]).hostname.replace(/^www\./,'')||page.pathname.length<16||page.pathname.includes('%'))return ''
+  if(!({'kait':/^\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9-]+\/?$/i,'nea':/^\/\d{4}\/\d{2}\/\d{2}\/[a-z0-9-]+\/?$/i,'jrn':/^\/news\/\d+-[a-z0-9-]+\/?$/i})[id]?.test(page.pathname))return ''
+  page.search='';page.hash=''
+  return await cached('article-description:'+page.href,300000,async()=>{
+   const rsp=await fetch(page.href,{redirect:'error',headers:{Accept:'text/html','User-Agent':'LocalPulseScout/1.0 (personal news dashboard)'},signal:AbortSignal.timeout(2300)})
+   if(!rsp.ok||!rsp.headers.get('content-type')?.includes('text/html')||/noarchive|nosnippet/i.test(rsp.headers.get('x-robots-tag')||'')||!rsp.body)return ''
+   const stream=rsp.body.getReader(),dec=new TextDecoder();let html='',size=0
+   try{
+    while(size<160000&&!/<\/head\b/i.test(html)){
+     const {done,value}=await stream.read();if(done)break
+     const count=Math.min(value.byteLength,160000-size)
+     html+=dec.decode(value.subarray(0,count),{stream:true});size+=count
+    }
+   }finally{void stream.cancel().catch(()=>{})}
+   const start=html.search(/<head(?:\s[^>]*)?>/i);if(start<0)return ''
+   let head=html.slice(start);head=head.split(/<\/head\s*>|<body\b/i)[0].replace(/<!--[\s\S]*?-->|<(script|style|template)\b[^>]*>[\s\S]*?<\/\1>/gi,'')
+   const meta={}
+   for(const [tag] of head.matchAll(/<meta\b(?:[^"'<>]|"[^"]*"|'[^']*'){0,2048}>/gi)){
+    const attrs={}
+    for(const m of tag.matchAll(/\s([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi))attrs[m[1].toLowerCase()]=m[2]??m[3]??m[4]
+    const key=(attrs.property||attrs.name||'').toLowerCase()
+    if(['robots','googlebot','og:description','description','og:type'].includes(key)&&typeof attrs.content==='string')meta[key]=attrs.content
+   }
+   if(/noarchive|nosnippet|max-snippet\s*:\s*0/i.test([meta.robots,meta.googlebot].filter(Boolean).join(' ')))return ''
+   const max=([meta.robots,meta.googlebot].filter(Boolean).join(' ').match(/max-snippet\s*:\s*(\d+)/i)||[])[1]
+   const cap=Math.min(300,max===undefined?300:Number(max))
+   const raw=feedText(meta['og:description']||meta.description||'').replace(/\s+/g,' ').trim()
+   if(cap<35||raw.length<35||titleKey(raw)===titleKey(story.title)||/^(read more|sign in|subscribe|access denied)\b/i.test(raw))return ''
+   return raw.length<=cap?raw:raw.slice(0,cap-1).replace(/\s+\S*$/,'').trim()+'…'
+  })
+ }catch{return ''}
+}
 const publisherXml=id=>cached('xml'+id,60000,()=>read(feeds[id][1],6500,false))
 async function direct(id){
  const [name]=feeds[id]
@@ -172,6 +210,30 @@ async function locateCross(q){
  return a?.attributes?.Addr_type==='StreetInt'&&a.score>=95?{lat:a.location.y,lon:a.location.x,label:a.address.split(',')[0]}:null
 }
 
+// One bounded model grid around the selected area, reused by Mix and Clouds.
+async function weatherSurface(lat,lon){
+ const midLat=Math.round(lat*10)/10,midLon=Math.round(lon*10)/10
+ const latStep=.2,lonStep=+(latStep/Math.max(.45,Math.cos(lat*Math.PI/180))).toFixed(3)
+ if(Math.abs(midLat)>84||Math.abs(midLon)>178)return {points:[],latStep,lonStep,time:null}
+ const cells=[]
+ for(let y=-2;y<=2;y++)for(let x=-2;x<=2;x++)cells.push({lat:+(midLat+y*latStep).toFixed(3),lon:+(midLon+x*lonStep).toFixed(3)})
+ const key='wx-surface:'+midLat+':'+midLon
+ return cached(key,10*60000,async()=>{
+  const q=new URLSearchParams({latitude:cells.map(p=>p.lat).join(','),longitude:cells.map(p=>p.lon).join(','),current:'rain,showers,snowfall,cloud_cover,weather_code',timezone:'GMT'})
+  const data=await read('https://api.open-meteo.com/v1/forecast?'+q,8500)
+  if(!Array.isArray(data)||data.length!==cells.length)throw Error('Weather grid unavailable')
+  const points=cells.flatMap((p,i)=>{
+   const c=data[i]?.current
+   if(!c)return []
+   const rain=[c.rain,c.showers].some(x=>Number.isFinite(x)&&x>0),snow=Number.isFinite(c.snowfall)&&c.snowfall>0
+   const freezing=[56,57,66,67].includes(c.weather_code)
+   const cloud=Number.isFinite(c.cloud_cover)?c.cloud_cover:null
+   return [{...p,cloud,mix:rain&&snow||freezing}]
+  })
+  return {points,latStep,lonStep,time:data[0]?.current?.time||null}
+ })
+}
+
 // Only fixed tile services and valid XYZ coordinates are accepted.
 async function tile(path){
  const match=/^\/api\/tiles\/(street|iem|iem-\d{12}|\d{10})\/(\d{1,2})\/(\d{1,6})\/(\d{1,6})\.png$/.exec(path)
@@ -192,23 +254,68 @@ async function tile(path){
   if(Math.abs(Date.now()/1000-Number(provider))>14400||+z>7)return new Response(null,{status:400})
   url='https://tilecache.rainviewer.com/v2/radar/'+provider+'/256/'+xyz.slice(0,-4)+'/2/1_1.png'
  }
- const response=await fetch(url,{headers:{'User-Agent':'LocalPulseScout/1.1 (https://local-pulse-public.freshbunch13.chatgpt.site)','Accept':'image/png'},signal:AbortSignal.timeout(7000)})
+ const response=await fetch(url,{headers:{'User-Agent':'LocalPulseScout/1.1 (personal news dashboard)','Accept':'image/png'},signal:AbortSignal.timeout(7000)})
  if(!response.ok||!response.headers.get('content-type')?.startsWith('image/png'))return new Response(null,{status:502})
  return new Response(response.body,{headers:{'Content-Type':'image/png','Cache-Control':street?'private, max-age=604800':'private, max-age=180'}})
 }
 
 export default {async fetch(req,env={}){
  const u=new URL(req.url),p=u.pathname,q=u.searchParams
+ if(p==='/api/restaurant-network-check'&&allowPlacesDemo&&req.method==='GET'){
+  let outcome
+  try{
+   const response=await fetch('https://places.googleapis.com/v1/places:searchNearby',{method:'POST',redirect:'error',
+    headers:{'Content-Type':'application/json','X-Goog-FieldMask':'places.id'},
+    body:JSON.stringify({includedTypes:['restaurant'],maxResultCount:1,locationRestriction:{circle:{center:{latitude:35.84,longitude:-90.70},radius:1000}}}),
+    signal:AbortSignal.timeout(6000)
+   })
+   const isJson=response.headers.get('content-type')?.includes('application/json')??false
+   const data=isJson?await response.json().catch(()=>null):null
+   const code=data?.error?.status
+   outcome={status:response.status,json:isJson,googleStatus:['UNAUTHENTICATED','PERMISSION_DENIED','INVALID_ARGUMENT','RESOURCE_EXHAUSTED','UNAVAILABLE'].includes(code)?code:null}
+  }catch(e){outcome={status:null,error:e?.name==='TimeoutError'?'timeout':'connection'}}
+  return Response.json(outcome,{headers:{'Cache-Control':'no-store'}})
+ }
+ if(p==='/api/restaurant-demo-test'){
+  const reply=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff'}})
+  const privateOrigin='https://local.test'
+  if(!allowPlacesDemo||req.method!=='POST'||req.headers.get('origin')!==privateOrigin||!req.headers.get('oai-authenticated-user-id'))return reply({},403)
+  if(req.headers.get('content-type')!=='application/json')return reply({},415)
+  if(Number(req.headers.get('content-length'))>400)return reply({},413)
+  try{
+   if(!req.body)return reply({},400)
+   // Bound the body even when Content-Length is absent; never log or echo the key.
+   const reader=req.body.getReader(),decoder=new TextDecoder();let input='',bytes=0
+   for(;;){const {value,done}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>400){await reader.cancel();return reply({},413)}input+=decoder.decode(value,{stream:true})}
+   const {key,lat,lon}=JSON.parse(input+decoder.decode())
+   if(typeof key!=='string'||!/^AIza[A-Za-z0-9_-]{35}$/.test(key)||!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lat)>90||Math.abs(lon)>180)return reply({},400)
+   return reply(await nearbyRatings({GOOGLE_PLACES_API_KEY:key},lat,lon,15))
+  }catch(e){
+   const code=e instanceof PlacesLookupError?e.code:'test_request_failed'
+   console.warn('Private ratings test:',code)
+   return reply({code},503)
+  }
+ }
+ if(p==='/ratings-demo.html'||p==='/ratings-demo.js'){
+  if(!allowPlacesDemo||req.method!=='GET'||!req.headers.get('oai-authenticated-user-id'))return new Response('Sign in to the private Local Pulse preview.',{status:403})
+  return new Response(files[p],{headers:{'Content-Type':p.endsWith('.js')?'text/javascript; charset=utf-8':'text/html; charset=utf-8','Cache-Control':'no-store','Content-Security-Policy':"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'",'Referrer-Policy':'no-referrer','X-Content-Type-Options':'nosniff'}})
+ }
  if(req.method!=='GET')return new Response(null,{status:405})
  if(p.startsWith('/api/')){
   const send=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}})
   try{
+   if(p==='/api/world-news')return send(await worldNews())
    if(p.startsWith('/api/tiles/'))return await tile(p)
    if(p==='/api/article'){
     const id=q.get('id'),url=q.get('url'),title=q.get('title')
     if(!Object.hasOwn(feeds,id)||(!url&&!titleKey(title||''))||url?.length>1600||title?.length>400)return send({},400)
     const xml=await publisherXml(id)
     const [story]=url?parse(xml,feeds[id][0],url):parse(xml,feeds[id][0],null,title)
+    if(story&&(!story.body||titleKey(story.body)===titleKey(story.title))){
+     story.body=''
+     const description=await publisherDescription(id,story)
+     if(description){story.body=description;story.excerpt=true;story.publisherDescription=true}
+    }
     return story?send(story):send({},404)
    }
    if(p==='/api/publisher'){
@@ -229,18 +336,23 @@ export default {async fetch(req,env={}){
     const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'2',temperature_unit:'fahrenheit',wind_speed_unit:'mph',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset'})
     return send(await cached('atmosphere'+[lat,lon],300000,()=>read('https://api.open-meteo.com/v1/forecast?'+params)))
    }
-   if(p==='/api/restaurant-status')return send({connected:placesEnabled(env)})
+   if(p==='/api/restaurant-status'){
+    const mode=placesMode(env)
+    return send({connected:mode!=='off',reviews:mode==='production',demo:mode==='demo'})
+   }
    if(p==='/api/restaurant-ratings'){
     if(!placesEnabled(env))return send({error:'Google Places is not connected'},503)
     return send(await nearbyRatings(env,lat,lon,r))
    }
    if(p==='/api/restaurant-reviews'){
     if(!placesEnabled(env))return send({error:'Google Places is not connected'},503)
+    if(placesMode(env)!=='production')return send({error:'Written reviews are not available in demo mode'},403)
     const id=q.get('id')
     if(!/^[A-Za-z0-9_-]{6,250}$/.test(id||''))return send({},400)
     return send(await placeReviewList(env,id))
    }
    if(p==='/api/local-events')return send(await localEvents(lat,lon,r))
+   if(p==='/api/weather-surface')return send(await weatherSurface(lat,lon))
    if(p==='/api/week')return send(await cached('week'+[lat,lon],900000,()=>read('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7')))
    if(p==='/api/radar')return send(await cached('radar',240000,()=>read('https://api.rainviewer.com/public/weather-maps.json')))
    if(p==='/api/civic')return send(await civic(lat,lon,r))

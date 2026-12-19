@@ -1,4 +1,4 @@
-#weather.atmosphere-preview{--atmo-line:rgba(157,190,216,.25);--atmo-background:#0c1928;--atmo-card:#14283c;--atmo-ink:#f1f8ff;--atmo-fade:#a9c9e1;--ink:var(--atmo-ink);--line:var(--atmo-line);--wash:var(--atmo-card);--muted:var(--atmo-fade);background:var(--atmo-background);color:var(--atmo-ink);color-scheme:dark;line-height:1.5}
+#weather.atmosphere-preview{--atmo-line:rgba(157,190,216,.25);--atmo-background:#0c1928;--atmo-card:#14283c;--atmo-ink:#f1f8ff;--atmo-fade:#a9c9e1;background:var(--atmo-background);color:var(--atmo-ink);color-scheme:dark;line-height:1.5}
 .atmosphere-preview #weatherPlace,.atmosphere-preview #weatherCard{display:none}
 .atmosphere-preview h1{font-size:1.35rem;margin:.25rem 0 .55rem}
 .atmosphere-preview button:not(.leaflet-control-zoom-in):not(.leaflet-control-zoom-out){min-height:44px}
@@ -132,3 +132,11 @@ html[data-motion="reduce"] .atmo-hero::before,body.reduce .atmo-hero::before,.at
 #weather.atmosphere-preview .atmo-segment[aria-pressed=true]{color:#102639;background:#bbedff;font-weight:730}
 #weather.atmosphere-preview #radarStatus{color:#b5d1e3;margin:.28rem .8rem .65rem;font-size:.78rem}
 @media(prefers-reduced-motion:reduce){#weather.atmosphere-preview #radarLayers input[role=switch]::after{transition:none}}
+
+/* Keep the sky photo as imagery; chrome follows the active Settings palette. */
+#weather.atmosphere-preview{--atmo-background:var(--paper);--atmo-ink:var(--ink);--atmo-fade:var(--muted);--atmo-card:var(--wash);--atmo-line:var(--line);--atmo-action:var(--accent);--atmo-action-ink:var(--onaccent);color-scheme:inherit}
+#weather.atmosphere-preview :is(.atmo-jump,.atmo-glass-hours,.atmo-facts>div,.atmo-radar-panel,.atmo-hour,#radarLayers,.atmo-speed-options){color:var(--ink);background:var(--wash);border-color:var(--line)}
+#weather.atmosphere-preview :is(.atmo-radar-heading,.atmo-time-labels,#radarLayers label,.atmo-speed-row,#radarStatus){color:var(--ink)}
+#weather.atmosphere-preview :is(input[type=range],input[type=checkbox]){accent-color:var(--accent)}
+#weather.atmosphere-preview #radarLayers input[role=switch]:checked,#weather.atmosphere-preview .atmo-segment[aria-pressed=true]{background:var(--accent);border-color:var(--accent);color:var(--onaccent)}
+#weather.atmosphere-preview #radarLayers input[role=switch]:checked::after{background:var(--onaccent)}

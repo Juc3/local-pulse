@@ -1,0 +1,115 @@
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url(/fonts/barlowsemicondensed-400.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url(/fonts/barlowsemicondensed-500.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url(/fonts/barlowsemicondensed-600.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: 'Barlow Semi Condensed';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url(/fonts/barlowsemicondensed-700.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+/* The selected feed face is deliberately separate from the reading and shell face. */
+.full-app-preview :is(#feed,.world-news,.home-recap,.world-news .world-head,.daily-tool-body,#eventsPreview) {
+ --feed-face:'Barlow Semi Condensed',system-ui,sans-serif;
+}
+.full-app-preview :is(#feed,.world-news) .feed-card :is(h3,.headline-action,p,.feed-meta),
+.full-app-preview .world-news :is(.world-head h3,.world-related,.world-status),
+.full-app-preview .home-recap :is(.recap-title,.recap-source,.recap-type),
+.full-app-preview .daily-tool-body :is(.daily-result,.daily-result-row small,.daily-block h2),
+.full-app-preview #eventsPreview .ev-card :is(h3,p,.ev-meta) {
+ font-family:var(--feed-face);
+}
+
+/* A first-in-feed card is not a display headline. Keep all story type equal. */
+.full-app-preview :is(#feed,#worldNews) .feed-card h3{
+ font:650 calc(var(--size) * 1.32rem)/1.23 var(--feed-face);
+ letter-spacing:0;
+}
+.full-app-preview :is(#feed,#worldNews) .feed-card h3 .headline-action{
+ font:inherit;letter-spacing:inherit;
+}
+
+/* Extend the selected face to the compact masthead labels and weather / Home tiles. */
+.full-app-preview{--local-pulse-ui-face:'Barlow Semi Condensed',system-ui,sans-serif}
+.full-app-preview .compact-masthead :is(#pickArea,.masthead-pickArea,#forecastBtn,.masthead-forecastBtn),
+.full-app-preview #homeRecap :is(.recap-head h2,.recap-deck,.recap-eyebrow),
+.full-app-preview #localTools.daily-report-home .daily-feature-open :is(strong,.daily-entry-description),
+.full-app-preview #dailyTools[data-tool=report] :is(h1,h2,.daily-report-label,.daily-tool-sub,.daily-result,.daily-muted,.daily-inline),
+.full-app-preview #weather.radar-first,
+.full-app-preview #weather.radar-first :is(h1,h2,h3,p,.rf-btn,.done,#play,.rf-now,.rf-loc-label,.day) {
+ font-family:var(--local-pulse-ui-face);
+}
+
+/* Only the navigation keeps its existing typography. Isolate intentional font samples. */
+.full-app-preview :is(body, body *):not(:where(svg, svg *)):not(:where(
+ .main-masthead, .main-masthead *, nav.filters, nav.filters *,
+ #feedFontLab, #feedFontLab *, .font-sample
+)) {
+ font-family:var(--headline-font) !important;
+}
+
+
+/* A short two-ring reaction carries outward along the tapped story's divider. */
+.full-app-preview :is(#feed,#worldNews) .feed-card {position:relative;isolation:isolate}
+@media (prefers-reduced-motion: no-preference) {
+ .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card.feed-tap-pulse::before {
+  content:"";
+  position:absolute;
+  inset:0;
+  z-index:-1;
+  pointer-events:none;
+  border-radius:inherit;
+  background-color:color-mix(in srgb,var(--accent) 11%,transparent);
+  background-image:radial-gradient(ellipse closest-side at var(--feed-pulse-origin,50%) var(--feed-pulse-depth,50%),
+   color-mix(in srgb,var(--accent) 34%,transparent), transparent 62%,
+   color-mix(in srgb,var(--accent) 20%,transparent) 77%, transparent 100%);
+  animation:feedCardFlash .24s ease-out both;
+ }
+ .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card.feed-tap-pulse::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  z-index:1;
+  inset:-2px 0 auto;
+  height:4px;
+  background:radial-gradient(ellipse at var(--feed-pulse-origin,50%) 50%,
+   var(--accent) 0%, color-mix(in srgb,var(--accent) 58%,transparent) 27%, transparent 44%,
+   color-mix(in srgb,var(--accent) 55%,transparent) 56%, transparent 75%);
+  transform-origin:var(--feed-pulse-origin,50%) 50%;
+  animation:feedDividerRipple .26s ease-out both;
+ }
+}
+@keyframes feedDividerRipple {
+ 0% {transform:scaleX(.07);opacity:.9}
+ 45% {opacity:.78}
+ 100% {transform:scaleX(1);opacity:0}
+}
+
+@keyframes feedCardFlash {
+ 0% {opacity:.75;clip-path:circle(5% at var(--feed-pulse-origin,50%) var(--feed-pulse-depth,50%))}
+ 26% {opacity:1;clip-path:circle(54% at var(--feed-pulse-origin,50%) var(--feed-pulse-depth,50%))}
+ 55% {opacity:.65;clip-path:circle(145% at var(--feed-pulse-origin,50%) var(--feed-pulse-depth,50%))}
+ 100% {opacity:0;clip-path:circle(145% at var(--feed-pulse-origin,50%) var(--feed-pulse-depth,50%))}
+}

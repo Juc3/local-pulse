@@ -1,6 +1,13 @@
+const allowPlacesDemo=false // Owner-only test is disabled in public source.
 // Explicitly gated: the private preview must not generate Places charges
 // until its owner supplies a restricted server key and enables the provider.
-function placesEnabled(env){return env?.GOOGLE_PLACES_ENABLED==='true'&&typeof env.GOOGLE_PLACES_API_KEY==='string'&&env.GOOGLE_PLACES_API_KEY.length>=20}
+function placesMode(env){
+ if(env?.GOOGLE_PLACES_ENABLED!=='true'||typeof env.GOOGLE_PLACES_API_KEY!=='string'||env.GOOGLE_PLACES_API_KEY.length<20)return 'off'
+ if(env.GOOGLE_PLACES_MODE==='demo'&&allowPlacesDemo)return 'demo'
+ if(env.GOOGLE_PLACES_MODE==='production')return 'production'
+ return 'off'
+}
+function placesEnabled(env){return placesMode(env)!=='off'}
 function placesUrl(value,mapsOnly=false){
  try{
   const u=new URL(value)
@@ -12,13 +19,29 @@ function placesUrl(value,mapsOnly=false){
 function placeCredits(items){
  return (Array.isArray(items)?items:[]).slice(0,8).flatMap(x=>typeof x?.provider==='string'?[{name:x.provider,link:placesUrl(x.providerUri)}]:[])
 }
+class PlacesLookupError extends Error{
+ constructor(code){super(code);this.code=code}
+}
 async function googlePlaces(env,path,mask,body){
  const method=body?'POST':'GET'
- const response=await fetch('https://places.googleapis.com/v1/'+path,{method,redirect:'error',headers:{
+ let response
+ try{response=await fetch('https://places.googleapis.com/v1/'+path,{method,redirect:'error',headers:{
   'X-Goog-Api-Key':env.GOOGLE_PLACES_API_KEY,'X-Goog-FieldMask':mask,...(body?{'Content-Type':'application/json'}:{})
  },...(body?{body:JSON.stringify(body)}:{}),signal:AbortSignal.timeout(8000)})
- if(!response.ok)throw Error('Places unavailable')
- return response.json()
+ }catch(e){throw new PlacesLookupError(e?.name==='TimeoutError'?'google_timeout':'google_connection')}
+ if(!response.ok){
+  const status=response.status
+  let data=null
+  if(response.headers.get('content-type')?.includes('application/json'))data=await response.json().catch(()=>null)
+  const reasons=(Array.isArray(data?.error?.details)?data.error.details:[]).map(x=>x?.reason)
+  if(reasons.includes('API_KEY_INVALID'))throw new PlacesLookupError('google_key_invalid')
+  if(reasons.includes('SERVICE_DISABLED'))throw new PlacesLookupError('google_places_disabled')
+  if(reasons.includes('BILLING_DISABLED'))throw new PlacesLookupError('google_settings_required')
+  if(reasons.some(x=>['API_KEY_SERVICE_BLOCKED','API_KEY_HTTP_REFERRER_BLOCKED','API_KEY_IP_ADDRESS_BLOCKED'].includes(x)))throw new PlacesLookupError('google_key_restricted')
+  const code=status===429?'google_quota':status===401||status===403?(data?.error?'google_permission':'google_connection'):status===400?'google_request':status>=500?'google_unavailable':'google_response'
+  throw new PlacesLookupError(code)
+ }
+ try{return await response.json()}catch{throw new PlacesLookupError('google_response')}
 }
 async function nearbyRatings(env,lat,lon,r){
  const miles=Math.min(r,30), radius=miles*1609.344

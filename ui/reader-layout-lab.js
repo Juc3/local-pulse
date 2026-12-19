@@ -19,14 +19,15 @@
  const saveTune=()=>{try{localStorage.setItem(storage,JSON.stringify(overrides))}catch{}}
  const heading=reader.querySelector('.reader-top'), topActions=node('div','','quiet-lab-top-actions')
  const button=node('button','Layout','quiet-lab-toggle');button.type='button';button.setAttribute('aria-expanded','false');button.setAttribute('aria-controls','quietLab')
- topActions.append(button,heading.querySelector('.done'));heading.append(topActions)
+ if(fullAppPreview){topActions.append(button);$('articleCredit').after(topActions)}
+ else{topActions.append(button,heading.querySelector('.done'));heading.append(topActions)}
  const panel=node('section','','quiet-lab');panel.id='quietLab';panel.hidden=true;panel.setAttribute('aria-labelledby','quietLabTitle')
  const title=node('h2','Reader layout');title.id='quietLabTitle'
  const help=node('p','These changes stay in this preview on this device. Body text here is the base size before Aa.')
  const grid=node('div','','quiet-lab-grid'), tools=node('div','','quiet-lab-actions')
  const reset=node('button','Reset layout'), copy=node('button','Copy values'), out=node('input',''), info=node('p','','quiet-lab-info')
  reset.type=copy.type='button';out.readOnly=true;out.type='text';out.setAttribute('aria-label','Reader layout values');out.spellcheck=false
- info.setAttribute('role','status');tools.append(copy,reset);panel.append(title,help,grid,tools,out,info);heading.after(panel)
+ info.setAttribute('role','status');tools.append(copy,reset);panel.append(title,help,grid,tools,out,info);(fullAppPreview?topActions:heading).after(panel)
  const vals={}
  function snap(f,n){const raw=Math.round(Math.max(f.min,Math.min(f.max,n))/f.step)*f.step;return +raw.toFixed(f.key==='line'?2:0)}
  function measured(f){

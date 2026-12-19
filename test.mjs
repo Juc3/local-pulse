@@ -97,10 +97,10 @@ console.log('Event sources, home sports times, radius, and expiry checks passed'
 const appReq=p=>new Request('https://local.test'+p+query)
 let providerCalls=0
 global.fetch=async()=>{providerCalls++;throw Error('Unexpected Google request')}
-assert.deepEqual(await (await worker.fetch(appReq('/api/restaurant-status'),{})).json(),{connected:false})
+assert.deepEqual(await (await worker.fetch(appReq('/api/restaurant-status'),{})).json(),{connected:false,reviews:false,demo:false})
 assert.equal((await worker.fetch(appReq('/api/restaurant-ratings'),{})).status,503)
 assert.equal(providerCalls,0)
-const placeEnv={GOOGLE_PLACES_ENABLED:'true',GOOGLE_PLACES_API_KEY:'test-key-not-a-real-google-key'}
+const placeEnv={GOOGLE_PLACES_ENABLED:'true',GOOGLE_PLACES_MODE:'production',GOOGLE_PLACES_API_KEY:'test-key-not-a-real-google-key'}
 global.fetch=async(url,init)=>{
  providerCalls++
  assert.match(String(url),/^https:\/\/places\.googleapis\.com\/v1\//)
@@ -125,4 +125,226 @@ assert.deepEqual((await ratingRes.json()).places.map(p=>p.name),['Fixture A','Fi
 const reviewRes=await worker.fetch(new Request('https://local.test/api/restaurant-reviews'+query+'&id=afixture'),placeEnv)
 assert.deepEqual((await reviewRes.json()).reviews.map(r=>r.author),['Fixture author'])
 assert.equal(providerCalls,2)
+const demoEnv={...placeEnv,GOOGLE_PLACES_MODE:'demo'}
+assert.deepEqual(await (await worker.fetch(appReq('/api/restaurant-status'),demoEnv)).json(),{connected:false,reviews:false,demo:false})
+assert.equal((await worker.fetch(appReq('/api/restaurant-reviews'),demoEnv)).status,503)
+assert.equal(providerCalls,2)
+assert.equal((await worker.fetch(appReq('/api/restaurant-ratings'),demoEnv)).status,503)
+assert.equal(providerCalls,2)
+assert.equal((await worker.fetch(appReq('/api/restaurant-ratings'),{...placeEnv,GOOGLE_PLACES_MODE:undefined})).status,503)
+assert.equal(providerCalls,2)
 console.log('Restaurant controls, ranking cutoff, attribution, and disabled-provider tests passed')
+
+const localTools = await (await get('/local-tools.js')).text()
+assert.match(html, /<script src="local-tools\.js"><\/script>/)
+assert.match(await (await get('/app.js')).text(), /localToolsPreview=fullAppPreview&&previewQuery\.get\('localTools'\)==='1'/)
+for (const name of ['Before You Leave','Your Daily Report']) assert(localTools.includes(name))
+assert.match(localTools, /safe\('atmosphere',params\)/)
+assert.match(localTools, /e\.zone==='local'/)
+assert.match(localTools, /x\.expires\|\|Date\.parse\(x\.expires\)>Date\.now\(\)/)
+assert.doesNotMatch(localTools, /serviceWorker|Notification\.requestPermission/)
+console.log('Private daily tools entrypoints and data flow passed')
+
+assert.match(html,/Version 0\.0\.3/)
+assert.doesNotMatch(html,/Version 0\.0\.4/)
+assert.match(await (await get('/local-tools.css')).text(), /#eventsPreview \.ev-card/)
+
+const eventUi=await (await get('/events-preview.js')).text()
+assert.match(eventUi,/ratingsDesign=fullAppPreview&&previewQuery\.get\('ratingsDesign'\)==='1'/)
+assert.match(eventUi,/stars, and review counts are fictional\. No live Google data/)
+assert.match(eventUi,/!ratingsDesign&&supportsReviews/)
+
+assert.equal((await get('/ratings-demo.html')).status,403)
+assert.equal((await worker.fetch(new Request('https://local.test/api/restaurant-demo-test',{method:'POST'}))).status,403)
+const readerCore=await (await get('/reader.js')).text()
+assert.match(readerCore,/Open original article/)
+assert.match(readerCore,/link.rel='noopener noreferrer'/)
+assert.match(readerCore,/offerOriginal\?makeOriginalArticleLink/)
+const readerPreview=await (await get('/reader-preview.js')).text()
+assert.match(readerPreview,/!stillLoading&&!highlights.length\?makeOriginalArticleLink/)
+const readerVm=await import('node:vm')
+const safeSrc=readerCore.slice(readerCore.indexOf('function safeOriginalArticle'),readerCore.indexOf('function makeOriginalArticleLink'))
+const safeUrl=readerVm.runInNewContext(safeSrc+';safeOriginalArticle',{URL})
+assert.equal(safeUrl('https://source.example/story'),'https://source.example/story')
+for(const v of ['javascript:alert(1)','data:text/html,x','/local','https://secret@source.example/'])assert.equal(safeUrl(v),null)
+console.log('Original article fallback checks passed')
+
+const fallbackStory='https://jonesbororightnow.com/news/268862-fixture-headline-only/'
+const fallbackRSS=rss.replace('https://news.google.com/story',fallbackStory).replace('Jonesboro Road closures &amp; detours - Radio','Fixture headline only')
+let publisherPages=0
+global.fetch=async (url,init)=>{
+ if(url===fallbackStory){
+  publisherPages++
+  assert.equal(init.redirect,'error')
+  return new Response('<html><head><meta content="The city shared an update on its Saturday library hours." property="og:description"></head><body>Not a summary</body></html>',{headers:{'Content-Type':'text/html'}})
+ }
+ return new Response(fallbackRSS)
+}
+const extra=await (await get('/api/article?id=jrn&title=Fixture%20headline%20only')).json()
+assert.equal(extra.publisherDescription,true)
+assert.equal(extra.body,'The city shared an update on its Saturday library hours.')
+assert.equal(publisherPages,1)
+assert.equal((await get('/api/article?id=jrn&url='+encodeURIComponent('https://example.org/news/123456-no'))).status,404)
+assert.equal(publisherPages,1)
+console.log('Supported publisher metadata, source fallback, and host boundary checks passed')
+
+const recapCode=await (await get('/home-recap.js')).text()
+assert.match(recapCode,/node\('button','','recap-expand'\)/)
+assert.match(recapCode,/corners.setAttribute\('d'/)
+assert.match(recapCode,/setAttribute\('aria-expanded',String\(on\)\)/)
+assert.match(await (await get('/local-tools.css')).text(),/daily-report-banner/)
+assert.doesNotMatch(localTools,/Follow a Place/)
+assert.match(localTools,/\$\('roads'\)\.before\(tripEntry\)/)
+console.log('Home icon-only controls and layered panel styles passed')
+assert.match(html,/id="mainMasthead"/)
+const mastheadCode=await (await get('/sticky-masthead.js')).text()
+assert.match(mastheadCode,/mastheadSource.cloneNode/)
+assert.match(mastheadCode,/page.prepend\(masthead\)/)
+assert.match(await (await get('/local-tools.css')).text(),/position:sticky;top:0;z-index:25/)
+
+const fontCompare=await (await get('/feed-fonts.js')).text()
+for(const family of ['Public Sans','Inter','Source Sans 3','Manrope','Atkinson Hyperlegible Next'])assert(fontCompare.includes(family))
+assert.doesNotMatch(fontCompare,/localStorage|save\(/)
+for(const section of ['Feed','News','Government','Traffic','Events'])assert(fontCompare.includes("['"+section+"'"))
+assert.equal((await get('/feed-fonts.css')).status,200)
+console.log('Private font comparison and settings isolation passed')
+
+for(const family of ['Space Grotesk','IBM Plex Sans','Barlow Semi Condensed','Chivo','Saira Semi Condensed'])assert(fontCompare.includes(family))
+const angularCss=await (await get('/feed-fonts-angular.css')).text()
+for(const [,url] of angularCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)){
+ const response=await get(url)
+ assert.equal(response.status,200)
+ assert.equal(new TextDecoder().decode((await response.arrayBuffer()).slice(0,4)),'wOF2')
+}
+assert.match(await (await get('/local-tools.css')).text(),/--compact-home-height:4.3rem/)
+assert.doesNotMatch(localTools,/Daily Report Card/)
+console.log('Angular font assets and matching compact Home cards passed')
+
+assert.match(html,/aria-label="Zoom traffic map out"/)
+assert.match(views,/stepTrafficZoom\(-1\)/)
+assert.match(views,/zoom:trafficZoom/)
+assert.match(views,/frame.tabIndex=interactive\?0:-1/)
+assert.match(await (await get('/local-tools.css')).text(),/traffic-page-scroll iframe\{pointer-events:none/)
+console.log('Traffic embedded zoom and page-scroll controls passed')
+
+assert.match(mastheadCode,/pinNavigationInsidePage/)
+assert.match(mastheadCode,/\['weather','settings','eventsPreview','dailyTools','reader'\]/)
+assert.match(await (await get('/local-tools.css')).text(),/reader-quiet.has-main-page-dock .reader-actions/)
+console.log('App-wide pinned bars and separate reader controls passed')
+
+const worldUi=await (await get('/world-news.js')).text()
+assert.match(worldUi,/inNews=filter==='news'/)
+const {organizeWorld}=await import('./dist/server/index.js')
+const nowWorld=Date.now()
+const baseWorld={time:nowWorld-1000,order:0,url:'https://example.org/news/story'}
+const groupedWorld=organizeWorld([
+ {...baseWorld,source:'BBC News',title:'Leaders approve coastal climate agreement'},
+ {...baseWorld,source:'DW',title:'Leaders approve coastal climate agreement today'},
+ {...baseWorld,source:'BBC',title:'Leaders approve coastal climate agreement'},
+ {...baseWorld,source:'PBS',title:'Museum opens its newest gallery'}
+],nowWorld)
+assert.equal(groupedWorld.length,2)
+assert.equal(groupedWorld[0].related.length,1)
+assert.equal(groupedWorld[0].related[0].name,'DW')
+let worldCalls=0
+global.fetch=async url=>{worldCalls++;if(String(url).includes('pbs.org'))throw Error('offline');return new Response(rss.replace(/<pubDate>.*?<\/pubDate>/, '<pubDate>'+new Date().toUTCString()+'</pubDate>'))}
+const sampleWorldResponse=await get('/api/world-news')
+assert.equal(sampleWorldResponse.status,200)
+const sampleWorld=await sampleWorldResponse.json()
+assert.equal(sampleWorld.providers.length,8)
+assert.equal(sampleWorld.providers.filter(x=>x.available).length,7)
+assert(sampleWorld.stories.length>=1)
+assert.equal(worldCalls,8)
+console.log('World News grouping, source resilience and News-only entrypoint passed')
+
+const chosenFeedFace=await (await get('/feed-barlow.css')).text()
+assert.match(chosenFeedFace, /--feed-face:'Barlow Semi Condensed'/)
+assert.match(chosenFeedFace, /#feed,\.world-news/)
+const appFontRule=chosenFeedFace.slice(chosenFeedFace.indexOf('/* Only the navigation'))
+assert.match(appFontRule,/\.full-app-preview :is\(body, body \*\)/)
+assert.match(appFontRule,/:not\(:where\(\s*\.main-masthead, \.main-masthead \*, nav\.filters, nav\.filters \*,/)
+assert.match(appFontRule,/font-family:var\(--headline-font\) !important/)
+assert.match(views,/prefs.previewUiFont\|\|privateUIFont/)
+assert.match(views,/const privateUIFont='Barlow Semi Condensed'/)
+const splitConsole=await (await get('/split-console.css')).text()
+assert.match(splitConsole,/block-size: 44px/)
+assert.match(splitConsole,/text-decoration: underline/)
+assert.match(splitConsole,/nav\.main-page-dock > button\.filter\.active\s*\{\s*background: transparent/)
+assert.match(splitConsole,/grid-column: 2 \/ -1/)
+assert.match(splitConsole,/inset: 5px 3px/)
+assert.match(await (await get('/events-preview.js')).text(),/title.tabIndex=-1;title.setAttribute\('autofocus',''\)/)
+console.log('App-wide font, navigation exceptions, and Events focus passed')
+
+assert.match(localTools,/dailyReportTemperature/)
+assert.match(localTools,/temp\(currentF\)/)
+assert.match(localTools,/weatherRainChance\(x\)/)
+assert.match(await (await get('/app.js')).text(),/pulse:local-weather/)
+console.log('Shared header and daily report weather source passed')
+
+assert.match(mastheadCode,/followScroll\(page,masthead,page.id==='reader'\)/)
+assert.match(await (await get('/reader-preview.css')).text(),/\.reader-top\{display:none\}/)
+assert.match(await (await get('/reader-layout-lab.js')).text(),/articleCredit'\).after\(topActions\)/)
+console.log('Reader hides masthead and keeps navigation and Layout controls')
+
+const offsetCode=mastheadCode.slice(mastheadCode.indexOf('function scrollMastheadOffset'),mastheadCode.indexOf('function followScroll'))
+const scrollOffset=readerVm.runInNewContext(offsetCode+';scrollMastheadOffset')
+assert.equal(scrollOffset(0,25,110,false),25)
+assert.equal(scrollOffset(25,100,110,false),110)
+assert.equal(scrollOffset(110,-20,110,false),90)
+assert.equal(scrollOffset(90,-6,110,true),0)
+assert.equal(scrollOffset(0,-10,110,false),0)
+console.log('Directional header movement follows scroll deltas and clamps to its height')
+assert.match(mastheadCode,/brand.append\(place\)/)
+assert.match(mastheadCode,/header.insertBefore\(weather/)
+assert.match(await (await get('/local-tools.css')).text(),/grid-template-columns:minmax\(0,1fr\) auto auto auto/)
+console.log('Compact one-row masthead passed')
+
+assert.match(views,/trafficMapInteractive=true/)
+assert.match(views,/interactive\?'Scroll page':'Move map'/)
+assert.match(await (await get('/local-tools.css')).text(),/trafficMap:not\(\.traffic-page-scroll\) iframe\{pointer-events:auto/)
+console.log('Direct Waze interaction is enabled by default')
+assert.match(chosenFeedFace,/:is\(#feed,#worldNews\) \.feed-card h3\s*\{\s*font:650/)
+assert.match(chosenFeedFace,/h3 \.headline-action\s*\{\s*font:inherit/)
+console.log('First and subsequent feed headline typography is shared')
+
+assert.match(chosenFeedFace, /compact-masthead :is\(#pickArea/)
+assert.match(chosenFeedFace, /#homeRecap :is\(\.recap-head h2/)
+assert.match(chosenFeedFace, /#weather.radar-first/)
+console.log('Weather and compact Home typography stay consistent')
+
+const summaryBackScript=await (await get('/reader-preview.js')).text()
+assert.match(summaryBackScript,/overviewDone.onclick=overviewBack.onclick=\(\)=>showOverview\(false\)/)
+assert.match(summaryBackScript,/reader.scrollTop=readerPosition/)
+assert.match(await (await get('/reader-preview.css')).text(),/#readerSummaryBack\{position:absolute/)
+console.log('Summary Close and bottom Back share the dismissal path')
+
+const feedReader=await (await get('/reader.js')).text()
+const bodyStart=feedReader.indexOf('function usableStoryBody(')
+const hasStoryCopy=readerVm.runInNewContext(feedReader.slice(bodyStart,feedReader.indexOf('let publisherPrompt',bodyStart))+';usableStoryBody')
+assert.equal(hasStoryCopy('', 'News headline'),false)
+assert.equal(hasStoryCopy('News headline!', 'News headline'),false)
+assert.equal(hasStoryCopy('A short publisher description is available.', 'News headline'),true)
+assert.match(feedReader,/fromFeed&&original&&!usableStoryBody/)
+assert.match(feedReader,/!usableStoryBody\(prepared\?\.body,story.title\)/)
+assert.match(feedReader,/open.rel='noopener noreferrer'/)
+assert.match(await (await get('/world-news.js')).text(),/if\(inNews\)put\('feedTitle',newsHeading\(\)\)/)
+assert.match(views,/news:newsHeading\(\)/)
+console.log('Publisher confirmation guard and edition headings passed')
+
+assert.match(splitConsole,/body:not\(\.reduce\)[^{}]*button\.filter:active/)
+assert.match(splitConsole,/animation: splitConsoleLift \.24s ease-out/)
+assert.match(splitConsole,/@media \(prefers-reduced-motion: no-preference\)/)
+console.log('Split Console tap motion and reduced-motion guard passed')
+
+const feedTouchScript=await (await get('/app.js')).text()
+const pressStart=feedTouchScript.indexOf('let feedTapTimer')
+const pressEnd=feedTouchScript.indexOf('function render()',pressStart)
+let opened=0,flash=false,touchTimer
+const pulseVariables={}
+const fakeCard={isConnected:true,offsetWidth:400,getBoundingClientRect:()=>({left:20,width:400,top:100,height:200}),closest:()=>null,style:{setProperty:(name,v)=>pulseVariables[name]=v},classList:{add:()=>flash=true,remove:()=>flash=false}}
+const feedTouch=readerVm.runInNewContext(feedTouchScript.slice(pressStart,pressEnd)+';tapFeedStory',{fullAppPreview:true,prefs:{},matchMedia:()=>({matches:false}),openStory:()=>opened++,setTimeout:(f,ms)=>{if(ms===115)touchTimer=f;return ms},clearTimeout:()=>{}})
+feedTouch({},fakeCard,{}, {detail:1,clientX:120,clientY:250});assert.equal(pulseVariables['--feed-pulse-origin'],'25%');assert.equal(pulseVariables['--feed-pulse-depth'],'75%');assert.equal(flash,true);assert.equal(opened,0);touchTimer();assert.equal(opened,1)
+feedTouch({},fakeCard,{}, {detail:0});assert.equal(opened,2)
+assert.match(chosenFeedFace,/animation:feedDividerRipple/)
+assert.match(chosenFeedFace,/animation:feedCardFlash/)
+console.log('Feed divider ripple opens the story and leaves keyboard access immediate')

@@ -1,0 +1,15 @@
+#feedFontLab{box-sizing:border-box}
+#feedFontLab .font-lab-header{display:flex;align-items:start;justify-content:space-between;gap:.55rem;padding:.35rem 0 .7rem;border-bottom:3px solid var(--accent)}
+#feedFontLab .font-lab-header h1{font-size:clamp(1.6rem,6.5vw,2.1rem)}
+#feedFontLab .font-lab-header button{white-space:nowrap;padding-inline:.55rem}
+#feedFontLab .font-lab-intro,#feedFontLab .font-lab-note{color:var(--muted);font-size:.9rem}
+#feedFontLab .font-lab-options{display:flex;flex-wrap:wrap;gap:.42rem}
+#feedFontLab .font-lab-options button{min-height:44px;border-radius:999px;padding:.45rem .75rem;font:650 .86rem/1.15 system-ui,sans-serif}
+#feedFontLab .font-lab-options button[aria-pressed=true]{border-color:transparent;background:var(--accent);color:var(--onaccent)}
+#feedFontLab .font-lab-samples{border:1px solid var(--line);border-radius:1.05rem;padding:0 .85rem;background:var(--wash)}
+#feedFontLab .font-lab-card{font-family:var(--comparison-font);padding:.92rem .05rem}
+#feedFontLab .font-lab-card+.font-lab-card{border-top:1px solid var(--line)}
+#feedFontLab .font-lab-card h2{font:650 1.22rem/1.25 var(--comparison-font);margin:.26rem 0}
+#feedFontLab .font-lab-card p{font:400 1rem/1.45 var(--comparison-font);margin:.3rem 0}
+#feedFontLab .font-lab-card .feed-meta{font:500 .8rem/1.35 var(--comparison-font);color:var(--muted)}
+#feedFontLab .font-lab-section{color:var(--muted);font:700 .73rem/1.2 var(--comparison-font);letter-spacing:.065em;text-transform:uppercase}

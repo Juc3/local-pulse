@@ -1,14 +1,27 @@
 ;(()=>{
- if(new URLSearchParams(location.search).get('recapPreview')!=='1')return
+ if(!fullAppPreview&&previewQuery.get('recapPreview')!=='1')return
  const box=node('section','','home-recap');box.id='homeRecap';box.setAttribute('aria-labelledby','recapTitle')
- const head=node('div','','recap-head'), label=node('div','LOCAL PULSE · HOME PREVIEW','recap-eyebrow'), title=node('h2','Since you last checked'), body=node('ul','','recap-rows')
- title.id='recapTitle';head.append(label,title)
+ const head=node('div','','recap-head'), label=node('div','NEARBY UPDATES','recap-eyebrow'), title=node('h2','Since you last checked'), body=node('ul','','recap-rows')
+ title.id='recapTitle';head.append(label,title,node('p','News, alerts, and road updates','recap-deck'))
  const message=node('p','','recap-message'), meta=node('p','','recap-meta'), mark=node('button','Mark caught up','recap-mark')
  const demoButton=node('button','Try sample updates','recap-mark recap-demo');demoButton.type='button'
  let demo=false,demoDone=false
  demoButton.onclick=()=>{demo=!demo;demoDone=false;demoButton.textContent=demo?'Switch to live updates':'Try sample updates';renderRecap()}
+ demoButton.hidden=fullAppPreview
  mark.type='button';message.setAttribute('role','status');body.setAttribute('aria-label','Nearby updates')
- box.append(head,message,body,meta,mark,demoButton);$('feed').before(box)
+ const contents=node('div','','recap-contents');contents.id='recapContents'
+ const footer=node('div','','recap-footer'),expand=node('button','','recap-expand')
+ expand.type='button';expand.setAttribute('aria-controls',contents.id)
+ const ns='http://www.w3.org/2000/svg',glyph=document.createElementNS(ns,'svg'),corners=document.createElementNS(ns,'path')
+ for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'22',height:'22',fill:'none',stroke:'currentColor','stroke-width':'1.8','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true',focusable:'false'}))glyph.setAttribute(key,value)
+ glyph.append(corners);expand.append(glyph)
+ function setExpanded(on){
+  contents.hidden=!on;corners.setAttribute('d',on?'M5 15h4v4m10-10h-4V5':'M14 5h5v5M10 19H5v-5');expand.setAttribute('aria-expanded',String(on))
+  expand.setAttribute('aria-label',(on?'Minimize':'Maximize')+' since you last checked')
+ }
+ expand.onclick=()=>setExpanded(contents.hidden)
+ contents.append(message,body,meta,mark,demoButton);footer.append(expand);box.append(head,contents,footer)
+ setExpanded(!fullAppPreview);$('feed').before(box)
  const storage='localPulseRecapV1';let saved={}
  try{const x=JSON.parse(localStorage.getItem(storage));if(x&&typeof x==='object'&&!Array.isArray(x))saved=x}catch{}
  const ttl=7*86400000

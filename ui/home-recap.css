@@ -1,5 +1,5 @@
 .home-recap[hidden],.home-recap [hidden]{display:none!important}
-.home-recap{margin:.65rem 0 1rem;padding:1rem;border:1px solid var(--line);border-radius:1.15rem;background:var(--paper);color:var(--ink)}
+:is(.home-recap,.local-tools){margin:.65rem 0 1rem;padding:1rem;border:1px solid var(--line);border-radius:1.15rem;background:var(--paper);color:var(--ink)}
 .recap-head h2{font-size:1.35rem;margin:.18rem 0 .45rem;line-height:1.18}
 .recap-eyebrow{font-size:.77rem;letter-spacing:.08em;font-weight:750;color:var(--ink);opacity:.76}
 .home-recap .recap-message{margin:.35rem 0 .55rem;color:var(--ink);font-size:1rem}
@@ -10,3 +10,7 @@
 .home-recap .recap-mark{margin:.58rem 0 0;min-height:44px;border-radius:999px;padding:.5rem .85rem}
 
 .home-recap .recap-demo{margin-left:.35rem;background:transparent;color:var(--ink);border:1px solid var(--line)}
+
+.home-recap .recap-footer{display:flex;justify-content:flex-end;margin-top:.4rem}
+.home-recap .recap-expand{min-height:44px;min-width:44px;padding:.45rem .85rem;border-radius:999px;font-size:.83rem}
+.home-recap:has(.recap-contents[hidden]){padding:.6rem .85rem}

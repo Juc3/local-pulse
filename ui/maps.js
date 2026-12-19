@@ -22,7 +22,7 @@ function base(id,zoom){
  observer.observe($(id))
  m.once('unload',()=>{observer.disconnect();notice.onclick=null})
  requestAnimationFrame(()=>{if(m.hasLayer(streets))resize()})
- L.circleMarker(m.getCenter(),{color:'white',weight:2,radius:6,fillColor:'#126ee9',fillOpacity:1}).bindPopup('Selected location').addTo(m)
+ m.locationDot=L.circleMarker(m.getCenter(),{color:'white',weight:2,radius:6,fillColor:'#126ee9',fillOpacity:1}).bindPopup('Selected location').addTo(m)
  return m
 }
 function resetMap(){

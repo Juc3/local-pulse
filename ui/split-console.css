@@ -1,0 +1,179 @@
+/* Private preview only: Split Console changes the nav surfaces, not the shell. */
+.full-app-preview {
+  --console-dock: color-mix(in srgb, var(--paper) 90%, var(--head));
+  --console-key: color-mix(in srgb, var(--paper) 79%, var(--accent));
+  --console-line: color-mix(in srgb, var(--ink) 23%, var(--paper));
+}
+.full-app-preview .compact-masthead .topbar {
+  --console-seam: calc(100% - clamp(9rem, 37vw, 11.5rem) - env(safe-area-inset-right, 0px));
+  --console-brand: color-mix(in srgb, var(--head) 83%, #170d28);
+  --console-controls: color-mix(in srgb, var(--head) 89%, var(--accent));
+  --console-divider: color-mix(in srgb, var(--onhead) 35%, var(--head));
+  background-color: var(--head);
+  background-image: linear-gradient(103deg,
+    var(--console-brand) calc(var(--console-seam) - .6px),
+    var(--console-divider) calc(var(--console-seam) - .6px) calc(var(--console-seam) + .6px),
+    var(--console-controls) calc(var(--console-seam) + .6px));
+  border-bottom-color: color-mix(in srgb, var(--accent) 47%, var(--head));
+}
+@media(min-width:461px) {
+  .full-app-preview .compact-masthead .topbar {
+    --console-seam: calc(100% - 11.5rem - env(safe-area-inset-right, 0px));
+  }
+}
+.full-app-preview nav.filters {
+  background: var(--console-dock);
+  box-shadow: inset 0 1px var(--console-line),
+              inset 0 3px color-mix(in srgb, var(--paper) 82%, var(--ink)),
+              0 -5px 18px color-mix(in srgb, #000 24%, transparent);
+}
+.full-app-preview nav.filters > button.filter {
+  position: relative;
+  isolation: isolate;
+  transform: none;
+  color: var(--ink);
+  background: transparent;
+  border-radius: 5px;
+}
+.full-app-preview nav.filters > button.filter > svg {
+  transform: none;
+}
+.full-app-preview nav.filters > button.filter.active::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--console-key);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%);
+  pointer-events: none;
+}
+.full-app-preview nav.filters > button.filter.active::after {
+  content: "";
+  position: absolute;
+  inset: 7px auto 7px 2px;
+  width: 2px;
+  border-radius: 2px;
+  background: var(--accent);
+  pointer-events: none;
+}
+.full-app-preview nav.filters > button.filter:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: -3px;
+}
+/* Press feedback plus the small icon lift, without the original skew. */
+.full-app-preview nav.filters > button.filter { transition: none; }
+.full-app-preview nav.filters > button.filter.active svg { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .full-app-preview body:not(.reduce) nav.filters > button.filter {
+    transition: transform .12s ease-out;
+  }
+  .full-app-preview body:not(.reduce) nav.filters > button.filter:active {
+    transform: scale(.95);
+  }
+  .full-app-preview body:not(.reduce) nav.filters > button.filter.active svg {
+    animation: splitConsoleLift .24s ease-out;
+  }
+}
+@keyframes splitConsoleLift {
+  0% { transform: scale(.92); }
+  48% { transform: translateY(-2px) scale(1.06); }
+  100% { transform: none; }
+}
+
+/* Slightly more breathing room, with three centered 44px controls. */
+.full-app-preview .compact-masthead .topbar {
+  padding-top: calc(.32rem + env(safe-area-inset-top));
+  padding-bottom: .31rem;
+}
+.full-app-preview .compact-masthead .topbar .brand-name {
+  font-size: clamp(1.25rem, 5.85vw, 1.82rem);
+}
+.full-app-preview .compact-masthead .topbar
+:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn) {
+  align-self: center;
+  block-size: 44px;
+  min-block-size: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-block: 0;
+}
+.full-app-preview .compact-masthead .topbar button > svg { display: block; }
+.full-app-preview #eventsTitle:focus { outline: none; }
+.full-app-preview :is(#eventsTab,#eventsPreview .ev-app-dock .active,#eventsPreview .masthead-pickArea) {
+  -webkit-tap-highlight-color: transparent;
+}
+/* Keyboard focus stays visible, without a square around the angular tile. */
+.full-app-preview :is(nav.filters > #eventsTab, #eventsPreview nav.ev-app-dock > button.filter.active):focus-visible {
+  outline: none;
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+
+/* Anchor the split to the control columns, even when weather text changes width. */
+.full-app-preview .compact-masthead .topbar {
+  position: relative;
+  isolation: isolate;
+  background: var(--console-brand);
+}
+.full-app-preview .compact-masthead .topbar::before,
+.full-app-preview .compact-masthead .topbar::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  grid-column: 2 / -1;
+  inset: 0 -.6rem 0 -12px;
+  pointer-events: none;
+}
+.full-app-preview .compact-masthead .topbar::before {
+  background: var(--console-controls);
+  clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%);
+}
+.full-app-preview .compact-masthead .topbar::after {
+  background: var(--console-divider);
+  clip-path: polygon(10px 0, 11px 0, 1px 100%, 0 100%);
+}
+.full-app-preview .compact-masthead .topbar :is(#forecastBtn,.masthead-forecastBtn) {
+  position: relative;
+  isolation: isolate;
+  background: transparent;
+}
+.full-app-preview .compact-masthead .topbar :is(#forecastBtn,.masthead-forecastBtn)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5px 3px;
+  border-radius: 999px;
+  background: var(--paper);
+  pointer-events: none;
+}
+.full-app-preview .compact-masthead .topbar :is(#forecastBtn,.masthead-forecastBtn):active::before {
+  background: var(--wash);
+}
+
+/* Dialogs clone the bottom dock. Paint selection only with the clipped layer. */
+.full-app-preview .page nav.main-page-dock > button.filter.active {
+  background: transparent;
+  box-shadow: none;
+  color: var(--ink);
+}
+
+/* Match the Home-card glow; paint it within the existing 44px hit targets. */
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn) {
+  position: relative;
+  isolation: isolate;
+}
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 5px 3px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--onhead) 9%, transparent);
+  pointer-events: none;
+}
+.full-app-preview .compact-masthead .topbar
+:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+  box-shadow: var(--home-control-glow);
+}

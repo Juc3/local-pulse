@@ -14,7 +14,10 @@ prefs.auto??=true;prefs.radius||=25;prefs.minutes||=15
 $('radius').value=prefs.radius;put('radiusValue',prefs.radius);$('auto').checked=!!prefs.auto
 const has=()=>Number.isFinite(prefs.lat)&&Number.isFinite(prefs.lon)
 const previewQuery=new URLSearchParams(location.search)
-const previewGps=previewQuery.get('previewArea')==='live'&&(previewQuery.get('weatherPreview')==='radar-first'||previewQuery.get('readerPreview')==='quiet'||previewQuery.get('eventsPreview')==='1')
+const fullAppPreview=previewQuery.get('fullPreview')==='1'
+const localToolsPreview=fullAppPreview&&previewQuery.get('localTools')==='1'
+if(fullAppPreview){document.documentElement.classList.add('full-app-preview');const version=node('span','v0.0.3 · Private test','private-build-label');document.querySelector('.brand-sub').after(version)}
+const previewGps=previewQuery.get('previewArea')==='live'&&(fullAppPreview||previewQuery.get('weatherPreview')==='radar-first'||previewQuery.get('readerPreview')==='quiet'||previewQuery.get('eventsPreview')==='1')
 let previewLocationPending=previewGps,previewLocationLabel=''
 async function api(route,more={}){
  const {lat,lon,radius}=prefs
@@ -52,6 +55,22 @@ function list(){
  if(!el.children.length)el.textContent='No matching sources.'
 }
 $('query').oninput=list
+let feedTapTimer
+function tapFeedStory(story,card,trigger,event){
+ const open=()=>openStory(story,{fromFeed:true,trigger})
+ clearTimeout(feedTapTimer)
+ if(!fullAppPreview||!event.detail||prefs.motion||matchMedia('(prefers-reduced-motion: reduce)').matches){open();return}
+ const box=card.getBoundingClientRect()
+ const x=box.width?Math.max(0,Math.min(100,(event.clientX-box.left)/box.width*100)):50
+ card.style.setProperty('--feed-pulse-origin',x+'%')
+ const y=box.height&&Number.isFinite(event.clientY)?Math.max(0,Math.min(100,(event.clientY-box.top)/box.height*100)):50
+ card.style.setProperty('--feed-pulse-depth',y+'%')
+ card.classList.remove('feed-tap-pulse')
+ void card.offsetWidth
+ card.classList.add('feed-tap-pulse')
+ feedTapTimer=setTimeout(()=>{if(card.isConnected&&!card.closest('[hidden]'))open()},115)
+ setTimeout(()=>card.classList.remove('feed-tap-pulse'),280)
+}
 function render(){
  view()
  document.dispatchEvent(new Event('pulse:feed-render'))
@@ -61,7 +80,7 @@ function render(){
  let rows=[...(alerts||[]),...items].filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
  for(let x of rows.slice(0,limit)){
   let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),div=node('div',''),h=node('h3',''),a=node('button',x.title,'headline-action')
-  a.type='button';a.onclick=()=>openStory(x);card.onclick=e=>{if(!e.target.closest('button')&&!getSelection()?.toString())openStory(x)}
+  a.type='button';a.onclick=e=>tapFeedStory(x,card,a,e);card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())tapFeedStory(x,card,a,e)}
   if(x.image){let pic=node('img','');pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer';pic.onerror=()=>pic.remove();pic.src=x.image;div.append(pic)}
   h.append(a);div.append(node('div',({public:'Public info',alerts:'NWS weather alert'})[x.category]||x.category,'card-kicker'),h)
   if(x.body)div.append(node('p',x.body.slice(0,440)))
@@ -117,16 +136,17 @@ async function scan(){
   update()
  })
  $('run').disabled=true;put('run','Scanning…');put('summary','Finding nearby towns, publishers and stories…');log('Scan started · '+prefs.radius+' mi')
- currentF=null;put('temperature','--°');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','National Weather Service')
+ currentF=null;put('temperature','--°');put('weatherCondition','Updating…');put('weatherIcon','☁');put('weatherDetail','');put('weatherUpdated','National Weather Service');document.dispatchEvent(new Event('pulse:local-weather'))
  const point=api('point').catch(()=>null)
  const weather=point.then(async p=>{
   let w=p?.hourly?await api('weather',{hourly:p.hourly}).catch(()=>null):null
   if(v!==version)return
   if(!w)w=await api('backup').catch(()=>null)
   if(v!==version)return
-  if(!w){put('weatherCondition','Forecast unavailable');log('Forecast unavailable');return}
+  if(!w||!Number.isFinite(w.temperature)){put('weatherCondition','Forecast unavailable');log('Forecast unavailable');document.dispatchEvent(new Event('pulse:local-weather'));return}
   currentF=w.temperatureUnit==='C'?w.temperature*1.8+32:w.temperature;put('temperature',temp(currentF));put('weatherCondition',w.shortForecast);put('weatherDetail',(w.backup?'Current · Wind ':'Hourly forecast · Wind ')+w.windSpeed+' '+(w.windDirection||''));put('weatherUpdated',(w.backup?'Open-Meteo · ':'National Weather Service · ')+stamp(Date.now()))
   put('weatherIcon',/thunder/i.test(w.shortForecast)?'⛈':/snow|ice/i.test(w.shortForecast)?'❄':/rain|shower/i.test(w.shortForecast)?'🌧':/cloud/i.test(w.shortForecast)?'☁':w.isDaytime?'☀':'☾')
+  document.dispatchEvent(new Event('pulse:local-weather'))
  })
  const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();if(!a)log('NWS alert check failed')}})
  const p=prefs.city?prefs:await point

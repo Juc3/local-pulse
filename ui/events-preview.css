@@ -1,7 +1,7 @@
 .ev-open{font-weight:760;white-space:nowrap}
 #eventsPreview{max-width:100vw;box-sizing:border-box}
-#eventsPreview .ev-head{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.44rem;padding:.55rem 0 .63rem;border-bottom:3px solid var(--accent)}
-#eventsPreview .ev-head h1{font-size:clamp(1.75rem,6.5vw,2.5rem);margin:0}
+:is(#eventsPreview .ev-head,#dailyTools .daily-tool-head){display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.44rem;padding:.55rem 0 .63rem;border-bottom:3px solid var(--accent)}
+:is(#eventsPreview .ev-head h1,#dailyTools .daily-tool-head h1){font-size:clamp(1.75rem,6.5vw,2.5rem);margin:0}
 .ev-head-controls,.ev-area,.ev-filters,.ev-lab-buttons{display:flex;align-items:center;flex-wrap:wrap;gap:.38rem}
 #eventsPreview .ev-area{justify-content:space-between;margin:.38rem 0 .5rem}
 #eventsPreview .ev-area p{color:var(--muted);margin:0;font-weight:640}
@@ -39,3 +39,17 @@
 #eventsPreview .ev-review blockquote{margin:.15rem 0 .6rem;white-space:pre-wrap;overflow-wrap:anywhere}
 #eventsPreview .ev-review figcaption{display:flex;gap:.36rem;align-items:center;font-weight:670}
 #eventsPreview .ev-review figcaption img{width:1.35rem;height:1.35rem;border-radius:50%;object-fit:cover}
+
+.full-app-preview .private-build-label{display:block;color:var(--muted);font-size:.72rem;letter-spacing:.06em;margin-top:.16rem}
+#eventsPreview .ev-restaurant-nav{padding:.46rem .54rem;border:1px solid var(--line);border-radius:12px;background:var(--wash)}
+#eventsPreview .ev-filters[hidden],#eventsPreview .ev-section[hidden],.full-app-preview .recap-demo[hidden]{display:none}
+
+#eventsPreview .ev-directions{display:flex;gap:.5rem;align-items:center;flex-wrap:wrap;margin:.5rem 0}
+#eventsPreview .ev-nav-button,#eventsPreview .ev-map-options a{min-height:44px;border-radius:12px;padding:.45rem .7rem}
+#eventsPreview .ev-map-options{display:flex;gap:.35rem;align-items:center;flex-wrap:wrap}
+#eventsPreview .ev-map-options[hidden]{display:none}
+#eventsPreview .ev-map-options a{display:inline-flex;align-items:center;border:1px solid var(--line);box-sizing:border-box}
+
+.full-app-preview .filters{grid-template-columns:repeat(5,minmax(0,1fr))}
+.full-app-preview #eventsPreview{padding-bottom:calc(92px + env(safe-area-inset-bottom))}
+.full-app-preview .filters .ev-open{white-space:nowrap;font-weight:600}

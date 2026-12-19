@@ -1,5 +1,8 @@
+let localPulseNewsEdition='local'
+const newsHeading=()=>localPulseNewsEdition==='world'?'World News':'Local News'
 let currentF=null,areaName=prefs.city||'',areaState=prefs.state||'',lastView='',contextId=0
 const temp=f=>Number.isFinite(f)?Math.round(prefs.tempUnit==='C'?(f-32)/1.8:f)+'°'+(prefs.tempUnit||'F'):'—'
+const privateUIFont='Barlow Semi Condensed'
 const fonts=['Inter','Manrope','Public Sans','Source Sans 3','Atkinson Hyperlegible Next','DM Sans','Work Sans','Lora','Literata','Newsreader']
 let fontStyle, systemDark=matchMedia('(prefers-color-scheme: dark)')
 function ensureFonts(){
@@ -9,14 +12,18 @@ function ensureFonts(){
 function makeFontPreviews(){
  if($('fonts').children.length)return
  ensureFonts()
- for(let name of fonts){
+ for(let name of fullAppPreview?[privateUIFont,...fonts]:fonts){
   const b=node('button','','font-option');b.type='button';b.dataset.font=name
   const sample=node('span','Your city, in focus','font-sample');sample.style.fontFamily='"'+name+'", system-ui'
   b.append(node('small',name),sample)
-  b.onclick=()=>{prefs.headlineFont=name;theme();save()}
+  b.onclick=()=>{if(fullAppPreview)prefs.previewUiFont=name;else prefs.headlineFont=name;theme();save()}
   $('fonts').append(b)
  }
  theme()
+}
+if(fullAppPreview){
+ $('fontPicker').querySelector('summary').textContent='App font · previews'
+ $('fontPicker').querySelector('p').textContent='Choose a font for the app. The top and bottom navigation keep their existing type.'
 }
 $('fontPicker').ontoggle=()=>{if($('fontPicker').open)makeFontPreviews()}
 systemDark.addEventListener?.('change',()=>{if(prefs.displayMode==='system')theme()})
@@ -37,19 +44,20 @@ function theme(){
  const naturalDark=[1,4,5,9].includes(Number(prefs.theme))
  if(dark&&!naturalDark){paper='#101725';ink='#f2f5fb'}
  if(!dark&&naturalDark){paper='#f7f9fd';ink='#151b29'}
- const font=fonts.includes(prefs.headlineFont)?'"'+prefs.headlineFont+'", system-ui':'system-ui, sans-serif'
+ const selectedFont=fullAppPreview?(prefs.previewUiFont||privateUIFont):prefs.headlineFont
+ const font=selectedFont===privateUIFont?'"Barlow Semi Condensed", system-ui, sans-serif':selectedFont==='Literata'?'"Quiet Literata", Georgia, serif':fonts.includes(selectedFont)?'"'+selectedFont+'", system-ui':'system-ui, sans-serif'
  for(let [k,v] of Object.entries({head,accent,paper,ink,onhead:name==='Arctic'?'#081e45':'#fff',onaccent:name==='Arctic'?'white':'#090e1a',size:prefs.size||1,space:prefs.compact?'11px':'21px','headline-font':font}))document.documentElement.style.setProperty('--'+k,v)
  document.documentElement.dataset.mode=dark?'dark':'light'
- if(fonts.includes(prefs.headlineFont))ensureFonts()
+ if(fonts.includes(selectedFont)&&selectedFont!=='Literata')ensureFonts()
  $('displayMode').value=prefs.displayMode
- for(const b of $('fonts').children)b.setAttribute('aria-pressed',String(b.dataset.font===prefs.headlineFont))
+ for(const b of $('fonts').children)b.setAttribute('aria-pressed',String(b.dataset.font===selectedFont))
  document.querySelector('meta[name=theme-color]').content=head
  document.body.classList.toggle('reduce',!!prefs.motion)
  document.body.classList.toggle('compact',!!prefs.compact)
  for(let b of $('themes').children)b.setAttribute('aria-pressed',b.dataset.name===name)
  for(let id of ['compact','motion'])$(id).checked=!!prefs[id]
  $('tempUnit').value=prefs.tempUnit||'F';$('size').value=prefs.size||'1'
- if(currentF!==null)put('temperature',temp(currentF))
+ if(currentF!==null){put('temperature',temp(currentF));document.dispatchEvent(new Event('pulse:local-weather'))}
 }
 palettes.forEach(([name,h,a,p,i],j)=>{
  let b=node('button','');b.dataset.name=name;b.style.background=p;b.style.color=i
@@ -57,7 +65,7 @@ palettes.forEach(([name,h,a,p,i],j)=>{
  b.append(strip,node('span',String(j+1).padStart(2,'0')+' '+name));b.onclick=()=>{prefs.theme=j;theme();save()};$('themes').append(b)
 })
 for(let id of ['tempUnit','compact','motion','size','displayMode'])$(id).onchange=e=>{prefs[id]=e.target.type==='checkbox'?e.target.checked:e.target.value;theme();save()}
-$('reset').onclick=()=>{Object.assign(prefs,{theme:0,size:1,compact:false,motion:false,displayMode:'system',headlineFont:''});theme();save()}
+$('reset').onclick=()=>{Object.assign(prefs,{theme:0,size:1,compact:false,motion:false,displayMode:'system',headlineFont:'',fullPreviewFont:'Literata',previewUiFont:privateUIFont});theme();save()}
 $('settingsBtn').onclick=()=>$('settings').showModal()
 document.querySelectorAll('.done').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 function setLocationPanel(show,focus=false){
@@ -70,7 +78,7 @@ function view(){
  let key=[prefs.lat,prefs.lon,prefs.radius,filter].join('/')
  $('gov').hidden=filter!=='government';$('traffic').hidden=filter!=='traffic'
  $('feedTitle').closest('.section-head').hidden=filter==='all'
- put('feedTitle',({all:'',news:'Local news',government:'Latest local Government news',traffic:'Traffic',alerts:'Weather alerts',public:'Public info'})[filter])
+ put('feedTitle',({all:'',news:newsHeading(),government:'Latest local Government news',traffic:'Traffic',alerts:'Weather alerts',public:'Public info'})[filter])
  if(filter!=='traffic')clearLiveTraffic()
  if(!has())return
  put('pickArea',(areaName||prefs.city||'Current location')+'  ·  '+prefs.radius+' mi')
@@ -78,11 +86,34 @@ function view(){
  lastView=key;contextId++;resetMap()
  if(filter==='traffic')roadView()
 }
-let trafficMapKey='',trafficTimer
-function clearLiveTraffic(){
+let trafficMapKey='',trafficTimer,trafficAreaKey='',trafficZoom=12,trafficMapInteractive=true
+const trafficZoomBounds=[7,17]
+function trafficMode(interactive){
+ trafficMapInteractive=interactive
+ const map=$('trafficMap'),frame=map.querySelector('iframe')
+ map.classList.toggle('traffic-page-scroll',!interactive)
+ if(frame)frame.tabIndex=interactive?0:-1
+ $('trafficTouchToggle').setAttribute('aria-pressed',String(interactive))
+ put('trafficTouchToggle',interactive?'Scroll page':'Move map')
+ put('trafficTouchHint',interactive?'Drag to move around the map. Tap Scroll page to swipe past it.':'Swipe over the map to scroll the page. Tap Move map to pan.')
+}
+function syncTrafficButtons(){
+ $('trafficZoomOut').disabled=trafficZoom<=trafficZoomBounds[0]
+ $('trafficZoomIn').disabled=trafficZoom>=trafficZoomBounds[1]
+}
+$('trafficTouchToggle').onclick=()=>trafficMode(!trafficMapInteractive)
+function stepTrafficZoom(delta){
+ const target=Math.max(trafficZoomBounds[0],Math.min(trafficZoomBounds[1],trafficZoom+delta))
+ if(target===trafficZoom)return
+ trafficZoom=target;roadView()
+}
+$('trafficZoomOut').onclick=()=>stepTrafficZoom(-1)
+$('trafficZoomIn').onclick=()=>stepTrafficZoom(1)
+function clearLiveTraffic(resetMode=true){
  clearTimeout(trafficTimer)
  trafficMapKey=''
  $('trafficMap').replaceChildren()
+ if(resetMode){trafficMode(true);$('trafficTouchTools').hidden=true;$('trafficTouchHint').hidden=true}
 }
 function roadView(reload=false){
  $('roads').hidden=false;$('crashes').hidden=true;$('roadBtn').setAttribute('aria-pressed',true);$('crashBtn').setAttribute('aria-pressed',false)
@@ -93,9 +124,15 @@ function roadView(reload=false){
  // Use the chosen city's map center, not a precise GPS fix.
  const lat=prefs.lat.toFixed(prefs.gps?1:2),lon=prefs.lon.toFixed(prefs.gps?1:2)
  const url=new URL('https://embed.waze.com/iframe')
- url.search=new URLSearchParams({lat,lon,zoom:prefs.radius<=8?13:prefs.radius<=30?12:prefs.radius<=60?11:10})
+ const area=[lat,lon,prefs.radius].join('|')
+ if(area!==trafficAreaKey){
+  trafficAreaKey=area;trafficZoom=prefs.radius<=8?13:prefs.radius<=30?12:prefs.radius<=60?11:10
+  trafficMode(true)
+ }
+ url.search=new URLSearchParams({lat,lon,zoom:trafficZoom})
+ $('trafficTouchTools').hidden=false;$('trafficTouchHint').hidden=false;syncTrafficButtons()
  if(!reload&&trafficMapKey===url.href)return
- clearLiveTraffic();trafficMapKey=url.href
+ clearLiveTraffic(false);trafficMapKey=url.href
  const frame=document.createElement('iframe')
  frame.title='Waze live traffic map'
  frame.referrerPolicy='no-referrer'
@@ -116,7 +153,7 @@ function roadView(reload=false){
   put('trafficMapStatus','Live traffic could not load. Try reloading the map.')
  }
  frame.src=url.href
- $('trafficMap').replaceChildren(frame)
+ $('trafficMap').replaceChildren(frame);trafficMode(trafficMapInteractive)
 }
 $('roadBtn').onclick=()=>roadView()
 $('trafficRetry').onclick=()=>roadView(true)
