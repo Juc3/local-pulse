@@ -939,3 +939,18 @@ for(const [title] of junkTitles.slice(4))assert(checkedLocal.items.some(x=>x.tit
 global.fetch=localProofFetch
 assert.match(localSourceJs,/localPulseLastLocalNewsQualifiedV2/)
 console.log('Local feed rejects unrelated and wrong-state stories even in outlet-filtered results')
+const restoreBroadcast=global.fetch
+const broadcastRequests=[]
+global.fetch=async u=>{
+ const v=new URL(u);broadcastRequests.push(v.href)
+ if(v.hostname==='www.kwch.com')return new Response('Provider down',{status:503})
+ if(v.hostname==='www.ksn.com')return new Response('<rss><channel><item><title>Wichita library expands weekend hours</title><link>https://www.ksn.com/news/local/wichita-library-hours/</link><pubDate>'+new Date().toUTCString()+'</pubDate></item><item><title>Out-of-domain syndicated post</title><link>https://unrelated.example/news/</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
+ return new Response('Unavailable',{status:503})
+}
+const marketResult=await (await get('/api/news-agent?kind=broadcast-publishers&lat=37.688&lon=-97.336&radius=25&city=Wichita&state=Kansas')).json()
+assert.equal(marketResult.items.length,1)
+assert.equal(marketResult.items[0].source,'KSNW')
+assert(marketResult.outlets.some(x=>x.name==='KWCH'&&x.status==='unavailable'))
+assert(broadcastRequests.every(x=>!x.includes('news.google.com')))
+global.fetch=restoreBroadcast
+console.log('Broadcast discovery: non-preset city stays local during independent broadcaster failure')
