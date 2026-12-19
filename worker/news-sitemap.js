@@ -4,6 +4,7 @@ const publishedNewsMaps=[
  ['Hagerstown','MD',39.6404,-77.7201,'DC News Now','https://www.dcnewsnow.com/news-sitemap.xml'],
  ['Conway','AR',35.0778,-92.4697,'KARK','https://www.kark.com/news-sitemap.xml'],
  ['New Braunfels','TX',29.6996,-98.1149,'KSAT','https://www.ksat.com/arc/outboundfeeds/news-sitemap/?outputType=xml'],
+ ['New Braunfels','TX',29.6996,-98.1149,'Comal.News','https://comal.news/news-sitemap.xml'],
  ['Peoria','IL',40.7474,-89.6205,'Central Illinois Proud','https://www.centralillinoisproud.com/news-sitemap.xml'],
  ['New Haven','CT',41.3109,-72.9241,'News 8 WTNH','https://www.wtnh.com/news-sitemap.xml'],
  ['Lancaster','PA',40.042,-76.301,'WGAL News 8','https://www.wgal.com/sitemap_google_news.xml'],
