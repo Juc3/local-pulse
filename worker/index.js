@@ -93,7 +93,11 @@ const feeds={
  jrn:['Jonesboro Right Now','https://jonesbororightnow.com/news/feed/'],
  kbtx:['KBTX','https://www.kbtx.com/arc/outboundfeeds/rss/category/news/?outputType=xml'],
  wtaw:['WTAW','https://wtaw.com/feed/'],
- wrn:['White River Now','https://www.whiterivernow.com/feed/']
+ wrn:['White River Now','https://www.whiterivernow.com/feed/'],
+ wreg:['WREG','https://wreg.com/feed/'],
+ wmc:['Action News 5','https://www.actionnews5.com/arc/outboundfeeds/rss/category/news/?outputType=xml'],
+ dvt:['Denverite','https://denverite.com/feed/'],
+ cpr:['Colorado Public Radio','https://www.cpr.org/feed/']
 }
 
 // Only public metadata from an exact, verified publisher article URL.

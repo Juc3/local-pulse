@@ -2,6 +2,8 @@ const eventMarkets={
  jonesboro:{name:'Jonesboro, AR',lat:35.8423,lon:-90.7043},
  paragould:{name:'Paragould, AR',lat:36.0584,lon:-90.4973},
  memphis:{name:'Memphis, TN',lat:35.1495,lon:-90.0490},
+ batesville:{name:'Batesville, AR',lat:35.7698,lon:-91.6400},
+ denver:{name:'Denver, CO',lat:39.7392,lon:-104.9903},
  collegeStation:{name:'College Station, TX',lat:30.6280,lon:-96.3344}
 }
 const eventCalendar='https://tourjonesboro.com/events/'
@@ -158,6 +160,107 @@ function collegeStationRows(data){
    ...(hasPoint?{eventPoint:[la,lo]}:{}),...(sport?{sport}:{})}]
  })
 }
+const libraryBCS={name:'Bryan + College Station Public Library',market:'collegeStation',link:'https://tockify.com/bcslibrary',url:'https://tockify.com/api/feeds/ics/bcslibrary'}
+const libraryMph={name:'Memphis Public Libraries',market:'memphis',link:'https://memphis.librarycalendar.com/events/upcoming'}
+const cityDenver={name:'City and County of Denver',market:'denver',link:'https://www.denvergov.org/Events-directory'}
+const libraryBates={name:'Independence County Library',market:'batesville',link:'https://indcolib.com/events/',url:'https://indcolib.com/wp-json/tribe/events/v1/events?per_page=30'}
+const months='jan feb mar apr may jun jul aug sep oct nov dec'.split(' ')
+function eventDateParts(year,month,day){
+ const i=months.indexOf(month.toLowerCase().slice(0,3))
+ return i<0?'':year+'-'+String(i+1).padStart(2,'0')+'-'+day.padStart(2,'0')
+}
+function bcsLibraryRows(raw){
+ if(!/^BEGIN:VCALENDAR/m.test(raw))throw Error('Invalid library calendar')
+ const ics=raw.replace(/\r?\n[ \t]/g,'').replace(/\r/g,'')
+ return [...ics.matchAll(/BEGIN:VEVENT\n([\s\S]*?)\nEND:VEVENT/g)].slice(0,1000).flatMap(([,item])=>{
+  const f={}
+  for(const line of item.split('\n')){const i=line.indexOf(':');if(i>0)f[line.slice(0,i).split(';')[0]]=line.slice(i+1)}
+  const date=v=>eventEpoch(v?.replace(/^(\d{4})(\d\d)(\d\d)(?:T(\d\d)(\d\d)(\d\d)(Z)?)?$/,(_,y,m,d,h,n,s,z)=>y+'-'+m+'-'+d+(h?'T'+h+':'+n+':'+s+(z||''):'')))
+  const venue=eventText(f.LOCATION),title=eventText(f.SUMMARY),start=date(f.DTSTART),end=date(f.DTEND)
+  const eventCity=/\bBryan\s*,\s*TX\b/i.test(venue)?'Bryan, TX':/\bCollege Station\s*,\s*TX\b/i.test(venue)?'College Station, TX':''
+  const url=eventLink(f.URL,'tockify.com')
+  if(!eventCity||!url?.startsWith('https://tockify.com/bcslibrary/detail/')||!title||!Number.isFinite(start)||f.CLASS==='PRIVATE'||f.STATUS==='CANCELLED'||f.RRULE)return []
+  return [{title,type:'community',start,end:Number.isFinite(end)?end:null,hasTime:/T/.test(f.DTSTART),venue,eventCity,market:libraryBCS.market,source:libraryBCS.name,url,price:''}]
+ })
+}
+function memphisLibraryRows(raw){
+ if(!raw.includes('lc-event__link'))throw Error('Invalid Memphis library calendar')
+ return [...raw.matchAll(/<a\s+aria-label="([^"]+)"\s+href="(\/event\/[a-z\d-]+)"[^>]*class="lc-event__link"[^>]*>([\s\S]*?)<\/a>/gi)].slice(0,120).flatMap(([,label,path,heading])=>{
+  const m=label.match(/ on \w+, (\w+) (\d{1,2}), (\d{4}) @ (\d{1,2}):(\d{2})(am|pm)\s*-\s*(.*)$/i)
+  const title=eventText(heading)
+  if(!m||!title||/cancelled|canceled|virtual|online/i.test(title+' '+m[7]))return []
+  const [,month,day,year,h,min,mer,where]=m,venue=eventText(where)
+  const start=eventEpoch(eventDateParts(year,month,day)+'T'+String(+h%12+(mer.toLowerCase()==='pm'?12:0)).padStart(2,'0')+':'+min)
+  if(!venue||!Number.isFinite(start))return []
+  return [{type:'community',title,start,end:null,hasTime:true,venue,market:libraryMph.market,source:libraryMph.name,url:'https://memphis.librarycalendar.com'+path,price:''}]
+ })
+}
+function denverRows(raw){
+ if(!raw.includes('list-item-block-date'))throw Error('Invalid Denver calendar')
+ return [...raw.matchAll(/<article>([\s\S]*?)<\/article>/gi)].slice(0,80).flatMap(([,row])=>{
+  const field=key=>row.match(new RegExp('class="'+key+'"[^>]*>([^<]+)<','i'))?.[1]?.trim()
+  const title=eventText(field('list-item-title'))
+  const date=eventDateParts(field('part-year')||'',field('part-month')||'',field('part-date')||'')
+  const url=eventLink(row.match(/href="([^"]+)"/i)?.[1],'denvergov.org')
+  // The listing only supplies dates. Anchor at local midday and don't display a made-up time.
+  const start=Date.parse(date+'T12:00:00-07:00')
+  if(!date||!Number.isFinite(start)||!url||!title||/\b(?:virtual|cancelled|canceled|survey)\b/i.test(title))return []
+  return [{type:'community',title,start,end:null,hasTime:false,venue:'',market:cityDenver.market,source:cityDenver.name,url,price:''}]
+ })
+}
+function batesvilleLibraryRows(data){
+ if(!Array.isArray(data?.events))throw Error('Invalid Batesville library calendar')
+ return data.events.flatMap(e=>{
+  const v=Array.isArray(e.venue)?e.venue[0]:e.venue
+  const title=eventText(e.title),url=eventLink(e.url,'indcolib.com'),start=eventEpoch(e.start_date),end=eventEpoch(e.end_date)
+  if(!title||!url||!Number.isFinite(start)||String(v?.city||'').trim().toLowerCase()!=='batesville'||e.status&&e.status!=='publish')return []
+  return [{type:'community',title,start,end:Number.isFinite(end)?end:null,hasTime:!e.all_day,venue:eventText(v.venue),market:libraryBates.market,source:libraryBates.name,url,price:eventText(e.cost)}]
+ })
+}
+const bryanCalendar={name:'Destination Bryan',market:'collegeStation',link:'https://www.destinationbryan.com/events/'}
+function bryanRows(raw,at){
+ if(!raw.includes('card__date-heading'))throw Error('Destination Bryan calendar unavailable')
+ const year=Number(eventDay(at).slice(0,4))
+ return raw.split('class="card__heading"').slice(1,65).flatMap(card=>{
+  const url=eventLink(card.match(/href="([^"]+)"/i)?.[1],'destinationbryan.com')
+  const title=eventText(card.match(/<a\b[^>]*>([\s\S]*?)<\/a>/i)?.[1])
+  const where=eventText(card.match(/class="card__address"[^>]*>([\s\S]*?)<\/p>/i)?.[1])
+  const rawDate=eventText(card.match(/class="card__date-heading"[^>]*>([^<]+)</i)?.[1])
+  const m=rawDate.match(/^(\w+) (\d{1,2})\b/)
+  const eventCity=/\bBryan\s*,?\s+TX\b/i.test(where)?'Bryan, TX':/\bCollege Station\s*,?\s+TX\b/i.test(where)?'College Station, TX':''
+  if(!m||!title||!url||!eventCity||/\bcancel(?:led|ed)\b/i.test(title))return []
+  let start=eventEpoch(eventDateParts(String(year),m[1],m[2]))
+  if(start<at-180*86400000)start=eventEpoch(eventDateParts(String(year+1),m[1],m[2]))
+  if(!Number.isFinite(start))return []
+  return [{type:/\b(?:concert|music|recital|symphony)\b/i.test(title)?'music':'community',title,start,end:null,hasTime:false,venue:where,eventCity,market:bryanCalendar.market,source:bryanCalendar.name,url,price:''}]
+ })
+}
+function batesvilleFrontPage(raw){
+ if(!raw.includes('class="events-list"'))throw Error('Library calendar unavailable')
+ return [...raw.matchAll(/class="event-content"[^>]*>\s*<h6>([^<]+)<\/h6>\s*<p>(\d{1,2}) (\w+) (\d{4})<\/p>/gi)].flatMap(([,title0,day,month,year])=>{
+  const title=eventText(title0),start=eventEpoch(eventDateParts(year,month,day))
+  if(!title||!Number.isFinite(start)||/\b(cancel(?:led|ed)|closed)\b/i.test(title))return []
+  return [{type:'community',title,start,end:null,hasTime:false,venue:'',market:libraryBates.market,source:libraryBates.name,url:'https://indcolib.com/events-calender/',price:''}]
+ })
+}
+const denverGardens={name:'Denver Botanic Gardens',market:'denver',link:'https://www.botanicgardens.org/events/public-events'}
+function gardenRows(raw){
+ if(!raw.includes('field--name-field-date-general'))throw Error('Invalid garden calendar')
+ const entries=new Map()
+ for(const [,json] of raw.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/gi)){
+  try{const e=JSON.parse(json);if(e['@type']==='Event'&&/EventScheduled$/.test(e.eventStatus||''))entries.set(eventText(e.name),e)}catch{}
+ }
+ return [...raw.matchAll(/<h3>\s*<a href="(\/events\/public-events\/[a-z\d-]+)"[^>]*>\s*<span[^>]*>([^<]+)<\/span>\s*<\/a>\s*<\/h3>\s*<div class="node-meta">([\s\S]*?)<\/div>\s*<div class="clearfix/gi)].flatMap(([,path,n,meta])=>{
+  const title=eventText(n),e=entries.get(title)
+  const date=eventText(meta.match(/field--name-field-date-general[^>]*>([^<]+)</i)?.[1])
+  const venue=eventText(meta.match(/class="field field--location"[^>]*>([^<]+)</i)?.[1])
+  // York Street is the Denver venue. Other campuses aren't attributed to Denver.
+  if(!e||!date||!/^York Street$/i.test(venue))return []
+  const start=Date.parse(e.startDate+'Z'),end=Date.parse(e.endDate+'Z')
+  if(!Number.isFinite(start)||!Number.isFinite(end)||end<start)return []
+  return [{type:'community',title,start,end,hasTime:false,multiDay:true,timing:date,venue:'Denver Botanic Gardens, York Street',market:denverGardens.market,source:denverGardens.name,url:'https://www.botanicgardens.org'+path,price:''}]
+ })
+}
 export async function localEvents(lat,lon,r,at=Date.now()){
  const maxDistance=Math.max(r,100),sources=[]
  const selected=new Map(Object.entries(eventMarkets).map(([id,m])=>[id,miles(lat,lon,m.lat,m.lon)]))
@@ -167,23 +270,34 @@ export async function localEvents(lat,lon,r,at=Date.now()){
   {host:'gotigersgo.com',market:'memphis',city:'Memphis',source:'Memphis Athletics',link:memphisCalendar}
  ]
  const incoming=[]
+ const connect=(source,parser,json=false)=>{if(use(source.market))incoming.push([source.name,source.link,()=>cached('lp-event:'+source.name,720000,async()=>parser(await read(source.url||source.link,5500,json))),source.market])}
+ connect(libraryBCS,bcsLibraryRows)
+ connect(bryanCalendar,raw=>bryanRows(raw,at))
+ connect(libraryMph,memphisLibraryRows)
+ connect(cityDenver,denverRows)
+ connect(denverGardens,gardenRows)
+ if(use('batesville'))incoming.push([libraryBates.name,libraryBates.link,()=>cached('lp-event-batesville:'+eventDay(at),720000,async()=>{
+  const records=await read(libraryBates.url,2300).then(batesvilleLibraryRows).catch(()=>[])
+  return records.length?records:batesvilleFrontPage(await read('https://indcolib.com/',3500,false))
+ }),'batesville'])
+ if(use('batesville'))sources.push({name:'Batesville Chamber Community Calendar',url:'https://members.batesvillearea.com/communityevents',status:'browse official calendar'})
  if(use('collegeStation')){
   const start=eventDay(at)
-  incoming.push(['KAMU Community Calendar',kamuCalendar,()=>cached('lp-event-kamu:'+start,720000,async()=>collegeStationRows(await read(kamuEvents,5500)))])
+  incoming.push(['KAMU Community Calendar',kamuCalendar,()=>cached('lp-event-kamu:'+start,720000,async()=>collegeStationRows(await read(kamuEvents,5500))),'collegeStation'])
   sources.push({name:'Visit College Station events calendar',url:collegeStationCalendar,status:'browse official calendar'})
  }
- if(use('jonesboro'))incoming.push(['Jonesboro A&P',eventCalendar,()=>cached('lp-event-tour:'+eventDay(at),720000,async()=>tourRows(await read('https://tourjonesboro.com/wp-json/tribe/events/v1/events?per_page=30&start_date='+eventDay(at),4200)))])
- for(const s of sports)if(use(s.market))incoming.push([s.source,s.link,()=>cached('lp-event-sport:'+s.host,720000,async()=>sportsIcs(await read('https://'+s.host+'/calendar.ashx/calendar.ics',4200,false),s))])
- const live=(await Promise.all(incoming.map(async([name,url,load])=>{
-  try{const list=await load();return {name,url,status:'connected',list}}catch{return {name,url,status:'unavailable',list:[]}}
+ if(use('jonesboro'))incoming.push(['Jonesboro A&P',eventCalendar,()=>cached('lp-event-tour:'+eventDay(at),720000,async()=>tourRows(await read('https://tourjonesboro.com/wp-json/tribe/events/v1/events?per_page=30&start_date='+eventDay(at),4200))),'jonesboro'])
+ for(const s of sports)if(use(s.market))incoming.push([s.source,s.link,()=>cached('lp-event-sport:'+s.host,720000,async()=>sportsIcs(await read('https://'+s.host+'/calendar.ashx/calendar.ics',4200,false),s)),s.market])
+ const live=(await Promise.all(incoming.map(async([name,url,load,market])=>{
+  try{const list=await load();return {name,url,market,status:'connected',list}}catch{return {name,url,market,status:'unavailable',list:[]}}
  })))
- for(const s of live)sources.push({name:s.name,url:s.url,status:s.status})
+ for(const s of live)sources.push({name:s.name,url:s.url,status:s.status,zone:selected.get(s.market)<=r?'local':'drive'})
  if(use('jonesboro'))sources.push({name:'Craighead County Jonesboro Public Library',url:'https://www.libraryinjonesboro.org/events/',status:'checked listings'})
  const nowDay=eventDay(at), upper=at+31*86400000
  const seen=new Set(), passed=[]
  for(const e of [...live.flatMap(s=>s.list),...checkedEvents]){
   if(!use(e.market)||e.start>upper)continue
-  if(e.type==='result'?(at-e.start>10*86400000):(!e.hasTime?eventDay(e.start)<nowDay:((e.end??e.start+2*3600000)<at)))continue
+  if(e.type==='result'?(at-e.start>10*86400000):(!e.hasTime?eventDay(e.multiDay?e.end:e.start)<nowDay:((e.end??e.start+2*3600000)<at)))continue
   const norm=e.title.toLowerCase().replace(/[^a-z0-9]+/g,' ')
   const key=[e.market,e.type,e.start,norm].join('|')
   if(seen.has(key))continue;seen.add(key);passed.push(e)
@@ -196,5 +310,5 @@ export async function localEvents(lat,lon,r,at=Date.now()){
   results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:eventCity||market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
  }
  results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
- return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!incoming.length,hasCalendarSources:incoming.length>0}
+ return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:live.some(s=>s.status==='unavailable')||!incoming.length,hasCalendarSources:incoming.length>0,localCalendars:live.filter(s=>selected.get(s.market)<=r).length,localCalendarsReached:live.filter(s=>selected.get(s.market)<=r&&s.status==='connected').length}
 }

@@ -839,7 +839,9 @@ const localSourceFn=readerVm.runInNewContext(localSourceJs.slice(localSourceJs.i
 assert.equal(localSourceFn({lat:30.628,lon:-96.3344,radius:25,city:'College Station',state:'Texas'}).map(x=>x[0]).join(','),'kbtx,wtaw')
 assert.equal(localSourceFn({lat:30.67,lon:-96.37,radius:25,city:'',state:''}).map(x=>x[0]).join(','),'kbtx,wtaw')
 assert.equal(localSourceFn({lat:35.77,lon:-91.64,radius:25,city:'Batesville',state:'Arkansas'}).map(x=>x[0]).join(','),'wrn')
-assert.equal(localSourceFn({lat:35.15,lon:-90.05,radius:25,city:'Memphis',state:'Tennessee'}).length,0)
+assert.equal(localSourceFn({lat:35.15,lon:-90.05,radius:25,city:'Memphis',state:'Tennessee'}).map(x=>x[0]).join(','),'wreg,wmc')
+assert.equal(localSourceFn({lat:39.7392,lon:-104.9903,radius:25,city:'Denver',state:'Colorado'}).map(x=>x[0]).join(','),'dvt,cpr')
+assert.equal(localSourceFn({lat:44.98,lon:-93.27,radius:25,city:'Minneapolis',state:'Minnesota'}).length,0)
 assert.match(localSourceJs,/Location saved, but news sources didn’t respond/)
 assert.match(localSourceJs,/Retry headlines/)
 const restoreLocalRSS=global.fetch
@@ -849,7 +851,7 @@ global.fetch=async (url)=>{
  localFetches.push(source)
  return new Response('<rss><channel><item><title>City council holds public meeting</title><link>https://'+source+'/local/fixture</link><pubDate>'+new Date().toUTCString()+'</pubDate></item></channel></rss>')
 }
-for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now']]){
+for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'],['wreg','WREG'],['wmc','Action News 5'],['dvt','Denverite'],['cpr','Colorado Public Radio']]){
  const response=await get('/api/publisher?id='+id)
  assert.equal(response.status,200)
  const payload=await response.json()
@@ -857,7 +859,7 @@ for(const [id,name] of [['kbtx','KBTX'],['wtaw','WTAW'],['wrn','White River Now'
  assert.equal(payload.items[0].source,name)
 }
 global.fetch=restoreLocalRSS
-assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com')
+assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com,wreg.com,www.actionnews5.com,denverite.com,www.cpr.org')
 console.log('Named regional providers bypass the general news lookup and remain confined to their markets')
 
 
@@ -871,13 +873,26 @@ const csCalendarRows=[
 ]
 const saveEventFetch=global.fetch
 const checkedEventHosts=[]
+const bcsDay=nextFixture.slice(0,10).replaceAll('-','')
+let failKamu=true
 global.fetch=async url=>{
  const parsed=new URL(url);checkedEventHosts.push(parsed.hostname)
+ if(parsed.hostname==='tockify.com')return new Response(['BEGIN:VCALENDAR','BEGIN:VEVENT','DTSTART;TZID=America/Chicago:'+bcsDay+'T190000','SUMMARY:Library program','LOCATION:Ringer Library, College Station, TX','URL:https://tockify.com/bcslibrary/detail/1/2','END:VEVENT','END:VCALENDAR'].join('\r\n'))
+ if(parsed.hostname==='www.destinationbryan.com')return new Response('unavailable',{status:503})
+ if(parsed.hostname==='www.botanicgardens.org')return new Response('unavailable',{status:503})
+ if(parsed.hostname==='www.denvergov.org')return new Response('unavailable',{status:503})
  assert.equal(parsed.hostname,'calendar.tamu.edu')
  assert.equal(decodeURIComponent(parsed.pathname),'/live/json/events/group/KAMU Community Calendar')
- return Response.json(csCalendarRows)
+ return failKamu?new Response('Timed out',{status:503}):Response.json(csCalendarRows)
 }
+const csBackup=await (await get('/api/news-agent?kind=events&lat=30.628&lon=-96.3344&radius=25')).json()
+assert.deepEqual(csBackup.events.map(e=>e.title),['Library program'])
+assert.equal(csBackup.localCalendars,3)
+assert.equal(csBackup.localCalendarsReached,1)
+assert.equal(csBackup.limited,true)
+failKamu=false
 const csEvents=await (await get('/api/news-agent?kind=events&lat=30.628&lon=-96.3344&radius=25')).json()
+csEvents.events=csEvents.events.filter(e=>e.source==='KAMU Community Calendar')
 assert.equal(csEvents.events.length,2)
 assert.equal(csEvents.events[0].city,'College Station, TX')
 assert.equal(csEvents.events[0].type,'music')
@@ -888,9 +903,9 @@ assert.equal(csEvents.events[1].hasTime,false)
 assert(csEvents.sources.some(s=>s.name==='KAMU Community Calendar'&&s.status==='connected'))
 assert(csEvents.sources.some(s=>s.url==='https://visit.cstx.gov/events/'))
 const csUncovered=await (await get('/api/news-agent?kind=events&lat=39.7392&lon=-104.9903&radius=25')).json()
-assert.deepEqual(csUncovered.events,[]);assert.equal(csUncovered.hasCalendarSources,false)
-assert.deepEqual(checkedEventHosts,['calendar.tamu.edu'])
+assert.deepEqual(csUncovered.events,[]);assert.equal(csUncovered.localCalendars,2);assert.equal(csUncovered.localCalendarsReached,0)
+assert.deepEqual(checkedEventHosts.sort(),['calendar.tamu.edu','calendar.tamu.edu','tockify.com','www.destinationbryan.com','www.destinationbryan.com','www.denvergov.org','www.botanicgardens.org'].sort())
 global.fetch=saveEventFetch
 assert(eventUi.includes("api('news-agent',{kind:'events'})"))
 assert.match(eventUi,/key===areaKey\(\)&&detail.open/)
-console.log('News Scout routes events by the selected coordinates and excludes out-of-area events')
+console.log('Events switch to independent library listings when KAMU fails and reject out-of-area results')

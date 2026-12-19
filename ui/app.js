@@ -128,6 +128,7 @@ function render(){
   feed.append(card)
  }
  if(rows.length>limit){let b=node('button','Show more headlines');b.id='more';b.onclick=()=>{limit+=30;render()};feed.append(b)}
+ if(rows.length&&newsFromCache)feed.prepend(node('div','Showing previously loaded headlines. News sources didn’t refresh.','status-banner'))
  if(!rows.length){
   const missing=!busy&&filter!=='alerts'&&!news?.success
   const status=node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Location saved, but news sources didn’t respond.','status-banner')
@@ -147,11 +148,13 @@ function stats(){
  if(source&&!counts.get(source)&&!busy)source=''
  put('sources',counts.size);put('towns',news?.towns.length||0);put('stories',items.length);put('directory','Sources found · '+counts.size);list()
 }
-let lastArea=''
+let lastArea='',newsFromCache=false
 const localPublisherAreas=[
  {lat:35.8423,lon:-90.7043,city:'Jonesboro',states:['ar','arkansas'],feeds:{kait:'KAIT 8',jrn:'Jonesboro Right Now',nea:'NEA Report'}},
  {lat:30.6280,lon:-96.3344,city:'College Station',states:['tx','texas'],feeds:{kbtx:'KBTX',wtaw:'WTAW'}},
- {lat:35.7698,lon:-91.6400,city:'Batesville',states:['ar','arkansas'],feeds:{wrn:'White River Now'}}
+ {lat:35.7698,lon:-91.6400,city:'Batesville',states:['ar','arkansas'],feeds:{wrn:'White River Now'}},
+ {lat:35.1495,lon:-90.049,city:'Memphis',states:['tn','tennessee'],feeds:{wreg:'WREG',wmc:'Action News 5'}},
+ {lat:39.7392,lon:-104.9903,city:'Denver',states:['co','colorado'],feeds:{dvt:'Denverite',cpr:'Colorado Public Radio'}}
 ]
 function publishersFor(place){
  const rad=Math.PI/180,selected=new Map()
@@ -167,7 +170,10 @@ async function scan(){
  if(!has())return toast('Choose your location first.')
  let v=++version;busy=true;next=0;limit=30;alerts=null
  const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
- const cachedRows=lastArea===key?items:[]
+ let diskRows=[]
+ try{const x=JSON.parse(localStorage.getItem('localPulseLastNews'));if(x?.key===key&&Array.isArray(x.items)&&Date.now()-x.at<86400000)diskRows=x.items}catch{}
+ const cachedRows=lastArea===key&&items.length?items:diskRows
+ newsFromCache=false
  lastArea=key
  const providers=publishersFor(prefs)
  let area=null,received=[],done=0
@@ -181,7 +187,9 @@ async function scan(){
    seen.add(k);return true
   }).sort((a,b)=>b.time-a.time).slice(0,600)
   news={outlets:[...providers.map(([,name])=>({name})),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success,warnings:[...(area?.warnings||[])]}
-  if(final&&!fresh.length&&items.length)news.warnings.push('Showing previously loaded headlines.')
+  newsFromCache=!fresh.length&&items.length>0
+  if(final&&fresh.length)try{localStorage.setItem('localPulseLastNews',JSON.stringify({key,at:Date.now(),items:items.slice(0,60)}))}catch{}
+  if(final&&newsFromCache)news.warnings.push('Showing previously loaded headlines.')
   stats();render()
   put('summary',items.length?items.length+' headlines from '+[...counts.values()].filter(Boolean).length+' sources.'+(final?'':' Checking more sources…'):final?(news.success?'No recent matches.':'No feeds responded. Try again shortly.'):'Checking nearby publishers…')
  }

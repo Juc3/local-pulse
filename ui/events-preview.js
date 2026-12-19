@@ -194,7 +194,7 @@
   meta.append(mk('span',e.source+(e.checked?' · checked '+e.checked:'')),a)
   item.append(tag,name,mk('p',when+(e.price?' · '+e.price:''),'ev-when'),whereLine)
   if(e.zone==='drive')item.append(mk('p','About '+e.distance+' mi to the city center, straight line','ev-distance'))
-  const destination=fullAppPreview?destinationForEvent(e):''
+  const destination=fullAppPreview&&e.venue?destinationForEvent(e):''
   if(destination)item.append(directions(destination,e.title))
   if(e.type==='sports'&&e.ticketUrl){
    const tickets=safeLink('Tickets',e.ticketUrl)
@@ -222,13 +222,13 @@
   const [from,to]=dates(), list=(data?.events||[]).filter(e=>{
    if(mode==='opening')return e.type==='opening'
    if(mode==='local-sports')return e.type==='sports'||e.type==='result'
-   if(mode==='weekend')return e.type!=='result'&&e.type!=='opening'&&iso(e.start)>=from&&iso(e.start)<=to
+   if(mode==='weekend')return e.type!=='result'&&e.type!=='opening'&&(e.multiDay?iso(e.end)>=from:iso(e.start)>=from)&&iso(e.start)<=to
    return e.type!=='result'&&e.type!=='opening'
   })
   if(mode==='local-sports')list.sort((a,b)=>Number(a.type==='result')-Number(b.type==='result')||a.start-b.start)
   const h=mode==='opening'?'New & upcoming restaurants':mode==='local-sports'?'Local sports':mode==='all'?'Upcoming nearby':'This weekend nearby'
   const ls=list.filter(x=>x.zone==='local'), rs=list.filter(x=>x.zone==='drive')
-  group(local,h,ls,data?'No matching listings from the sources checked.':'')
+  group(local,h,ls,data?(data.localCalendars===0?'No event calendar is connected inside your radius.':data.localCalendarsReached===0?'Local calendars didn’t respond.':'No matching listings from the local calendars checked.'):'')
   group(nearby,'Worth the drive',rs,data?'No matching listings outside your radius.':'')
   nearby.hidden=!data||!rs.length
   local.hidden=!data
@@ -238,8 +238,8 @@
   if(mode==='nearest'){local.hidden=true;nearby.hidden=true;details.hidden=true;renderNearest();return}
   refresh.hidden=false
   if(data){
-   summary.textContent=!data.hasCalendarSources?'News Scout hasn’t connected an event calendar near this area yet.':data.limited?'Some local calendars couldn’t refresh. Check the official calendars below.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
-   details.open=!!(data.limited&&data.sources?.length&&!list.length)
+   summary.textContent=data.saved?'Showing recently loaded listings. The latest refresh didn’t finish.':data.localCalendars===0?'No calendar connected inside your radius. Listings under Worth the drive are farther away.':data.localCalendarsReached===0?'Local calendars didn’t respond. Check the source links below.':data.limited?'Showing results from the calendars that responded. Some sources didn’t refresh.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
+   details.open=!!(data.sources?.length&&!ls.length&&(data.limited||!data.localCalendarsReached||!list.length))
    while(details.children.length>1)details.lastElementChild.remove()
    details.append(mk('p',data.scope+' · Radius uses straight-line distance to the venue or city center. This is not a complete calendar.'))
    for(const s of data.sources||[]){
@@ -247,13 +247,31 @@
    }
   }
  }
+ const eventSnapshots=new Map()
  async function load(){
   const run=++job,key=areaKey()
   data=null;summary.textContent=previewLocationPending?'Getting your current location…':has()?'Checking local event and team calendars…':'Choose a city or use Locate me to see listings.'
   draw();if(!has()||previewLocationPending)return
   refresh.disabled=true
-  try{const got=await api('news-agent',{kind:'events'});if(run===job&&key===areaKey()&&detail.open){data=got;draw()}}
-  catch{if(run===job&&mode!=='nearest'&&mode!=='my-sports')summary.textContent='Listings could not load. Try Refresh listings.'}
+  const restore=()=>{const saved=eventSnapshots.get(key);return saved&&Date.now()-saved.at<1800000?{...saved.data,saved:true}:null}
+  try{
+   let got
+   try{got=await api('news-agent',{kind:'events'})}
+   catch{if(run!==job||key!==areaKey()||!detail.open)return;got=await api('local-events')}
+   if(run===job&&key===areaKey()&&detail.open){
+    data=got.localCalendars>0&&!got.localCalendarsReached&&restore()||got
+    if(got.localCalendarsReached&&got.events?.some(x=>x.zone==='local')){
+     if(eventSnapshots.size>=5)eventSnapshots.delete(eventSnapshots.keys().next().value)
+     eventSnapshots.set(key,{at:Date.now(),data:got})
+    }
+    draw()
+   }
+  }catch{
+   if(run===job&&key===areaKey()&&detail.open){
+    data=restore();if(data)draw()
+    else if(mode!=='nearest'&&mode!=='my-sports')summary.textContent='Listings could not load. Try Refresh listings.'
+   }
+  }
   finally{if(run===job)refresh.disabled=false}
  }
  function safeLink(label,url){const a=mk('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
