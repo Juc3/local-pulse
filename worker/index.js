@@ -360,8 +360,8 @@ export default {async fetch(req,env={}){
    let lat=Number(q.get('lat')),lon=Number(q.get('lon')),r=Number(q.get('radius'))
    if(!q.has('lat')||!q.has('lon')||!(Math.abs(lat)<=90&&Math.abs(lon)<=180&&Number.isInteger(r)&&r>=1&&r<=200))return send({},400)
    if(p==='/api/atmosphere'){
-    const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'2',temperature_unit:'fahrenheit',wind_speed_unit:'mph',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset'})
-    return send(await cached('atmosphere'+[lat,lon],300000,()=>read('https://api.open-meteo.com/v1/forecast?'+params)))
+    const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'7',temperature_unit:'fahrenheit',wind_speed_unit:'mph',precipitation_unit:'inch',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,wind_direction_10m,relative_humidity_2m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability,is_day',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset,rain_sum,showers_sum,weather_code,precipitation_probability_max'})
+    return send(await cached('atmosphere-station-week'+[lat,lon],120000,()=>read('https://api.open-meteo.com/v1/forecast?'+params,4500)))
    }
    if(p==='/api/restaurants-nearby'){
     try{return send(await nearbyMappedRestaurants(lat,lon,r))}

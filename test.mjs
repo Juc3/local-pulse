@@ -687,3 +687,70 @@ assert.match(dockStyles,/headline-action:focus-visible/)
 assert.match(dockStyles,/-webkit-tap-highlight-color:transparent/)
 assert.match(dockStyles,/animation:nightStoryEnter/)
 console.log('Article cards no longer highlight on tap, hold, or scroll; reader transition and keyboard focus remain')
+
+const station=await (await get('/weather-station.js')).text()
+const stationCss=await (await get('/weather-station.css')).text()
+assert.match(html,/weather-radar-first\.js[^>]*><\/script><script src="weather-station\.js/)
+assert.match(stationCss,/grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+assert.match(stationCss,/repeating-conic-gradient/)
+const weatherFixture={
+ current:{temperature_2m:54,weather_code:61,is_day:1,apparent_temperature:52,time:'2026-12-18T10:00',wind_direction_10m:45,wind_speed_10m:8,relative_humidity_2m:92},
+ hourly:{time:['2026-12-18T10:00','2026-12-18T11:00'],temperature_2m:[54,56],weather_code:[61,61],is_day:[1,1]},
+ daily:{time:['2026-12-18','2026-12-19'],temperature_2m_max:[58,60],temperature_2m_min:[50,46],rain_sum:[.28],showers_sum:[.07],weather_code:[61,3],precipitation_probability_max:[80,10]}
+}
+const keepAtmosphereFetch=global.fetch
+global.fetch=async url=>{
+ const q=new URL(url).searchParams
+ assert.equal(q.get('precipitation_unit'),'inch')
+ assert.equal(q.get('forecast_days'),'7')
+ for(const field of ['relative_humidity_2m','wind_direction_10m','apparent_temperature'])assert(q.get('current').split(',').includes(field))
+ for(const field of ['rain_sum','showers_sum'])assert(q.get('daily').split(',').includes(field))
+ return Response.json(weatherFixture)
+}
+const stationResponse=await worker.fetch(appReq('/api/atmosphere'),{})
+assert.equal(stationResponse.status,200)
+const stationData=await stationResponse.json()
+global.fetch=keepAtmosphereFetch
+function stationNode(tag,text='',cls=''){
+ return {tag,textContent:text,cls,children:[],styles:{},attributes:{},hooks:{},classList:{add(){},contains:()=>true},
+  setAttribute(k,v){this.attributes[k]=v},style:{setProperty(){}},before(e){this.inserted??=[];this.inserted.push(e)},
+  append(...es){this.children.push(...es)},replaceChildren(...es){this.children=es},addEventListener(k,v){this.hooks[k]=v}}
+}
+const wsElements=Object.fromEntries(['weather','forecastBtn','weatherTitle','temperature','weatherCondition','radarNotice','tempUnit','outlook','week'].map(id=>[id,stationNode('div')]))
+wsElements.temperature.textContent='54°F';wsElements.weatherCondition.textContent='Light rain'
+wsElements.forecastBtn.onclick=()=>{wsElements.weather.open=true}
+const stationSelectors=Object.fromEntries(['.rf-stage','.rf-segments','.rf-location','.rf-area'].map(cls=>[cls,stationNode('div')]))
+const wxWindow=wsElements.weather
+wxWindow.querySelector=x=>stationSelectors[x]||wsElements[x.slice(1)]
+const wsForecastCalls=[]
+readerVm.runInNewContext(station,{
+ $:id=>wsElements[id],fullAppPreview:true,previewQuery:new URLSearchParams(),node:stationNode,currentF:54,
+ temp:f=>Math.round(f)+'°F',prefs:{lat:35.8435,lon:-90.7044,radius:25},
+ AbortController,URLSearchParams,setTimeout,clearTimeout,fetch:async url=>{
+  wsForecastCalls.push(url)
+  return url.startsWith('/api/')?new Response(null,{status:503}):Response.json(stationData)
+ },
+ document:{addEventListener(){},createTextNode:x=>stationNode('text',x),createElementNS:(_,tag)=>stationNode(tag)}
+})
+assert.equal(wsElements.weatherTitle.textContent,'Weather Station')
+assert.equal(wsElements.radarNotice.inserted[0].cls,'ws-dashboard')
+assert.equal(wsElements.radarNotice.inserted[1].cls,'ws-radar-heading')
+wsElements.forecastBtn.onclick()
+await new Promise(setImmediate)
+const [stationHero,stationMetrics,stationHours]=wsElements.radarNotice.inserted[0].children
+assert.equal(stationHero.children[1].children[0].children[0].textContent,'54°')
+assert.equal(stationMetrics.children[0].children[1].children[1].textContent,'NE')
+assert.equal(stationMetrics.children[1].children[1].textContent,'92%')
+assert.equal(stationMetrics.children[2].children[1].textContent,'0.35″')
+assert.equal(stationMetrics.children[3].children[1].textContent,'52°')
+assert.equal(stationHours.children.length,2)
+assert.equal(wsElements.week.children.length,2)
+assert.equal(wsForecastCalls.length,2)
+const directForecast=new URL(wsForecastCalls[1])
+assert.equal(directForecast.hostname,'api.open-meteo.com')
+assert.equal(directForecast.searchParams.get('latitude'),'35.84')
+assert.equal(directForecast.searchParams.get('longitude'),'-90.70')
+assert.equal(directForecast.searchParams.get('forecast_days'),'7')
+assert.match(wsElements.outlook.textContent,/Open-Meteo/)
+assert.match(wsElements.radarNotice.inserted[0].children[3].children[0].textContent,/2026-12-18 10:00/)
+console.log('Weather Station renders live-schema instrument fields above the retained radar controls')

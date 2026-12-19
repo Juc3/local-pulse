@@ -100,7 +100,7 @@ $('forecastBtn').onclick=()=>{
  if(!has())return toast('Choose a location first.')
  $('weather').showModal();$('weatherTitle').focus({preventScroll:true});$('week').replaceChildren();put('outlook','Loading forecast…');put('frameTime','');put('radarStatus','Fetching radar…')
  let m=radar=base('radar',8);m.setMaxZoom(10)
- api('week').then(({daily:d})=>{
+ if(!$('weather').classList.contains('weather-station'))api('week').then(({daily:d})=>{
  if(m!==radar)return
  let risks=d.time.map((day,i)=>({day:new Date(day+'T12:00:00').toLocaleDateString('en-US',{weekday:'short',day:'numeric',month:'short'}),rain:d.precipitation_probability_max[i],wind:d.wind_speed_10m_max[i],sky:sky(d.weather_code[i]),hi:d.temperature_2m_max[i],lo:d.temperature_2m_min[i]}))
  let wet=[...risks].sort((a,b)=>b.rain-a.rain)[0]
