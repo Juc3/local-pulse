@@ -1,0 +1,56 @@
+/* A moving specular highlight on the face and a thin separate rim. */
+@media (prefers-reduced-motion: no-preference) {
+ .full-app-preview.tilt-shine-live body:not(.reduce) {
+  --tilt-coin-shine:radial-gradient(ellipse 58% 72% at var(--tilt-shine-x,52%) var(--tilt-shine-y,28%),#fff5 0%,#fff2 33%,transparent 65%);
+  --tilt-rim-glint:radial-gradient(ellipse 65% 72% at var(--tilt-shine-x,52%) var(--tilt-shine-y,28%),#fffe 0%,#fff8 35%,transparent 77%);
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+  background-image:var(--tilt-coin-shine),radial-gradient(ellipse at 100% 0%,var(--control-highlight),transparent 57%),linear-gradient(150deg,var(--head),var(--control-tint));
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
+ :is(#alertBtn.active,.masthead-alertBtn.active)::before {
+  background:var(--tilt-coin-shine),var(--accent);
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
+ :is(#forecastBtn,.masthead-forecastBtn)::before {
+  background-image:var(--tilt-coin-shine),radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 24%,var(--paper)),transparent 57%),linear-gradient(150deg,var(--paper),color-mix(in srgb,var(--head) 14%,var(--paper)));
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#forecastBtn,.masthead-forecastBtn)::after {
+  content:"";
+  position:absolute;
+  pointer-events:none;
+  z-index:-1;
+  left:50%;
+  top:50%;
+  width:34px;
+  height:34px;
+  box-sizing:border-box;
+  padding:1px;
+  border-radius:50%;
+  transform:translate(-50%,-50%);
+  background:var(--tilt-rim-glint);
+  -webkit-mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  mask:linear-gradient(#fff 0 0) content-box,linear-gradient(#fff 0 0);
+  -webkit-mask-composite:xor;
+  mask-composite:exclude;
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):active::after {
+  transform:translate(-50%,-50%) scale(.91);
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar :is(#forecastBtn,.masthead-forecastBtn)::after {
+  inset:5px 3px;
+  width:auto;
+  height:auto;
+  border-radius:999px;
+  transform:none;
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) nav.filters > button.filter.active::before {
+  border-color:transparent;
+  background:var(--tilt-coin-shine) padding-box,
+    linear-gradient(0deg,color-mix(in srgb,var(--accent) 22%,var(--paper)) 0 100%) padding-box,
+    var(--tilt-rim-glint) border-box,var(--clean-dock-line) border-box;
+ }
+}

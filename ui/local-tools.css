@@ -286,3 +286,5 @@
 .full-app-preview .compact-masthead .brand{gap:0}
 .full-app-preview .compact-masthead .brand-name{font-size:clamp(1.15rem,5.25vw,1.65rem)}
 #trafficMap:not(.traffic-page-scroll) iframe{pointer-events:auto}
+
+#dailyTools #dailyToolTitle:focus{outline:none}

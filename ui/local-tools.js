@@ -5,7 +5,7 @@
  const dateText=t=>new Intl.DateTimeFormat([], {weekday:'short',month:'short',day:'numeric'}).format(t)
  const viewport=mk('section','','local-tools daily-report-home');viewport.id='localTools';viewport.setAttribute('aria-label','Your Daily Report')
  const dialog=mk('dialog','','page local-tools-page');dialog.id='dailyTools';dialog.setAttribute('aria-labelledby','dailyToolTitle')
- const title=mk('h1');title.id='dailyToolTitle'
+ const title=mk('h1');title.id='dailyToolTitle';title.tabIndex=-1;title.setAttribute('autofocus','')
  const head=mk('div','','daily-tool-head'), sub=mk('p','','daily-tool-sub'), body=mk('div','','daily-tool-body')
  head.append(title,button('Back to feed',()=>dialog.close(),'daily-close'))
  dialog.append(head,sub,body);document.body.append(dialog);pinInsideMainPage(dialog)
@@ -187,7 +187,7 @@
   current=mode;dialog.dataset.tool=mode;const token=++serial
   redraw=()=>{};title.textContent=specs[mode][0];sub.textContent=specs[mode][1]
   body.replaceChildren()
-  if(!dialog.open)dialog.showModal()
+  if(!dialog.open){dialog.showModal();title.focus({preventScroll:true})}
   dialog.scrollTop=0
   if(mode==='report')report(token)
   else beforeLeave(token)

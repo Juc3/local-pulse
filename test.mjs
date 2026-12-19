@@ -136,7 +136,7 @@ assert.equal(providerCalls,2)
 console.log('Restaurant controls, ranking cutoff, attribution, and disabled-provider tests passed')
 
 const localTools = await (await get('/local-tools.js')).text()
-assert.match(html, /<script src="local-tools\.js"><\/script>/)
+assert.match(html, /<script src="local-tools\.js(?:\?[^"]*)?"><\/script>/)
 assert.match(await (await get('/app.js')).text(), /localToolsPreview=fullAppPreview&&previewQuery\.get\('localTools'\)!=='0'/)
 for (const name of ['Before You Leave','Your Daily Report']) assert(localTools.includes(name))
 assert.match(localTools, /safe\('atmosphere',params\)/)
@@ -411,8 +411,10 @@ assert.equal(inferEventSport({title:'State vs. Valley',url:'https://example.com/
 assert(eventTest.events.some(e=>e.type==='result'&&e.sport==='basketball'))
 assert(eventTest.events.filter(e=>e.type==='sports').every(e=>e.sport==='basketball'))
 assert.match(eventUi,/tag.prepend\(chipIcon\('sports',sport\?\.\[1\]\?\?chipPaths.sports\)\)/)
-assert.match(dockStyles,/ev-restaurant-chip \.ev-chip-label\{text-align:center\}/)
-console.log('Sport-specific card icons and centered Restaurants label passed')
+assert(eventUi.includes("group.append(icon,copy);b.classList.add('ev-restaurant-chip');b.replaceChildren(group)"))
+assert.match(dockStyles,/ev-restaurant-chip-content\{\s*display:inline-flex;align-items:center;justify-content:center/)
+assert.match(dockStyles,/ev-restaurant-chip-content \.ev-chip-label\{text-align:start\}/)
+console.log('Sport-specific card icons and grouped Restaurants chip passed')
 
 assert.match(splitConsole,/background: radial-gradient\(ellipse at 100% 0%,var\(--control-highlight\),transparent 57%\),linear-gradient\(150deg,var\(--head\),var\(--control-tint\)\)/)
 console.log('Home-style gradient for Alerts and menu passed')
@@ -424,3 +426,67 @@ assert(splitConsole.includes('width: 34px;\n  height: 34px;\n  border-radius: 50
 assert(splitConsole.includes('transform: translate(-50%,-50%) scale(.91)'))
 assert.match(splitConsole,/#alertBtn.active,\.masthead-alertBtn.active\)\s*\{\s*background: transparent/)
 console.log('Round press and selected states passed with keyboard focus preserved')
+
+const tiltJs=await (await get('/tilt-shine.js')).text()
+const tiltCss=await (await get('/tilt-shine.css')).text()
+assert.doesNotMatch(html,/id="tiltShine"/)
+assert.match(tiltCss,/nav.filters > button.filter.active::before/)
+assert.match(tiltCss,/prefers-reduced-motion: no-preference/)
+assert.match(tiltCss,/mask-composite:exclude/)
+assert(tiltCss.includes('var(--tilt-rim-glint) border-box'))
+const runTilt=async(permission)=>{
+ const events={},documentEvents={},properties=new Map(),classes=new Set()
+ let requested=0,called=0,callback,stamp=0,reduceChange
+ const motion={matches:false,addEventListener:(name,fn)=>{reduceChange=fn}}
+ const step=()=>{const fn=callback;callback=null;stamp+=16.7;fn?.(stamp)}
+ const context={
+  document:{documentElement:{classList:{add:x=>classes.add(x),remove:x=>classes.delete(x),contains:x=>classes.has(x)},style:{setProperty:(k,v)=>properties.set(k,v),removeProperty:k=>properties.delete(k)}},body:{classList:{contains:()=>false}},hidden:false,addEventListener:(k,v)=>{documentEvents[k]=v},removeEventListener:k=>delete documentEvents[k]},
+  window:{isSecureContext:true,DeviceOrientationEvent:{requestPermission:async()=>{requested++;return permission}},addEventListener:(k,v)=>{called++;events[k]=v},removeEventListener:k=>delete events[k]},
+  matchMedia:()=>motion,MutationObserver:class{observe(){}},requestAnimationFrame:cb=>{callback=cb;return 2},cancelAnimationFrame(){callback=null},setTimeout:()=>1,clearTimeout(){}
+ }
+ readerVm.runInNewContext(tiltJs,context)
+ assert.equal(requested,0);assert.equal(called,0)
+ assert(classes.has('tilt-shine-live'),'static glint is on without a settings toggle')
+ const navigationTap={isTrusted:true,target:{closest:()=>true}}
+ await documentEvents.click({...navigationTap,isTrusted:false})
+ await documentEvents.click({...navigationTap,target:{closest:()=>false}})
+ assert.equal(requested,0)
+ await documentEvents.click(navigationTap)
+ assert.equal(requested,1)
+ assert.equal(documentEvents.click,undefined)
+ if(permission==='granted'){
+  events.deviceorientation({beta:40,gamma:5});step()
+  assert.equal(properties.get('--tilt-shine-x'),'52.0%')
+  events.deviceorientation({beta:41,gamma:6});step()
+  assert.equal(properties.get('--tilt-shine-x'),'52.0%')
+  events.deviceorientation({beta:47,gamma:18});step()
+  assert.equal(properties.get('--tilt-shine-x'),'60.4%')
+  const tilt=(beta,gamma)=>{events.deviceorientation({beta,gamma});for(let i=0;i<60;i++)step()}
+  tilt(40,62)
+  assert.equal(properties.get('--tilt-shine-x'),'84.0%')
+  tilt(40,89)
+  tilt(140,-89)
+  assert.equal(properties.get('--tilt-shine-x'),'84.0%','hold through equivalent Euler branch')
+  tilt(100,-12)
+  assert.equal(properties.get('--tilt-shine-x'),'84.0%','ignore a discontinuous sensor sample')
+  context.document.hidden=true;documentEvents.visibilitychange()
+  context.document.hidden=false;documentEvents.visibilitychange()
+  assert.equal(properties.get('--tilt-shine-x'),'84.0%','hold when resuming visibility')
+  tilt(40,60);tilt(40,20)
+  assert.equal(properties.get('--tilt-shine-x'),'62.0%','release only on tilting back')
+
+  assert(classes.has('tilt-shine-live'))
+  motion.matches=true;reduceChange()
+  assert.equal(events.deviceorientation,undefined);assert(!classes.has('tilt-shine-live'))
+ }else{assert.equal(called,0);assert(classes.has('tilt-shine-live'))}
+}
+await runTilt('granted');await runTilt('denied')
+console.log('Default glint follows permitted tilt; denial and Reduce Motion work')
+
+const dailyFocusJs=await (await get('/local-tools.js')).text()
+const dailyFocusCss=await (await get('/local-tools.css')).text()
+assert(dailyFocusJs.includes("title.id='dailyToolTitle';title.tabIndex=-1;title.setAttribute('autofocus','')"))
+assert(dailyFocusJs.includes('if(!dialog.open){dialog.showModal();title.focus({preventScroll:true})}'))
+assert(dailyFocusCss.includes('#dailyTools #dailyToolTitle:focus{outline:none}'))
+assert(dailyFocusCss.includes('#dailyTools :focus-visible{outline:2px solid'))
+console.log('Daily Report opens focused on its heading, with keyboard focus rings preserved')

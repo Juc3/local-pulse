@@ -73,8 +73,13 @@
  }
  const makeFilters=(target,pairs)=>pairs.map(([id,label])=>{
   const b=button(label)
-  if(fullAppPreview&&chipPaths[id])b.replaceChildren(chipIcon(id),mk('span',label,'ev-chip-label'))
-  if(id==='restaurants')b.classList.add('ev-restaurant-chip')
+  if(fullAppPreview&&chipPaths[id]){
+   const icon=chipIcon(id),copy=mk('span',label,'ev-chip-label')
+   if(id==='restaurants'){
+    const group=mk('span','','ev-restaurant-chip-content')
+    group.append(icon,copy);b.classList.add('ev-restaurant-chip');b.replaceChildren(group)
+   }else b.replaceChildren(icon,copy)
+  }
   b.onclick=()=>switchMode(id);target.append(b);return [id,b]
  })
  const filters=makeFilters(filterRow,options)

@@ -143,6 +143,10 @@
 .full-app-preview #eventsPreview .ev-icon-chips svg {width:clamp(12px,3.6vw,18px);height:clamp(12px,3.6vw,18px);flex:0 0 auto}
 .full-app-preview #eventsPreview .ev-icon-chips .ev-chip-label {min-width:0;overflow-wrap:anywhere}
 
-.full-app-preview #eventsPreview .ev-filters.ev-icon-chips > .ev-restaurant-chip .ev-chip-label{text-align:center}
+.full-app-preview #eventsPreview .ev-restaurant-chip-content{
+ display:inline-flex;align-items:center;justify-content:center;gap:inherit;
+ min-inline-size:0;max-inline-size:100%;inline-size:max-content;
+}
+.full-app-preview #eventsPreview .ev-restaurant-chip-content .ev-chip-label{text-align:start}
 #eventsPreview .ev-tag.ev-sport-tag{display:inline-flex;align-items:center;gap:.32rem}
 #eventsPreview .ev-sport-tag svg{width:1.15rem;height:1.15rem;flex:none;color:var(--accent)}
