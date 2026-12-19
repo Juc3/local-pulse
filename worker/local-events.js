@@ -133,30 +133,29 @@ function sportsIcs(raw,{host,market,city,source,link}){
  })
 }
 const collegeStationCalendar='https://visit.cstx.gov/events/'
-const tamuCalendarHost='localist.marcomm.tamu.edu'
-const tamuCalendar='https://'+tamuCalendarHost+'/'
+const kamuCalendarHost='calendar.tamu.edu'
+const kamuCalendar='https://kamu.tamu.edu/news-events/community-calendar/'
+const kamuEvents='https://'+kamuCalendarHost+'/live/json/events/group/KAMU%20Community%20Calendar'
 function collegeStationRows(data){
- if(!Array.isArray(data?.events))throw Error('Invalid event calendar')
+ if(!Array.isArray(data))throw Error('Invalid community calendar')
  const zone=eventMarkets.collegeStation
- return data.events.slice(0,100).flatMap(({event:e}={})=>{
-  if(!e||e.canceled||e.cancelled||e.visibility&&e.visibility!=='public')return []
-  const title=eventText(e.title), venue=eventText(e.location_name), address=eventText(e.address)
-  const url=eventLink(e.localist_url,tamuCalendarHost)
-  const rawLat=e.geo?.latitude,rawLon=e.geo?.longitude
-  const la=Number(rawLat),lo=Number(rawLon),hasPoint=rawLat!=null&&rawLat!==''&&rawLon!=null&&rawLon!==''&&Number.isFinite(la)&&Number.isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180
-  const inArea=hasPoint?miles(zone.lat,zone.lon,la,lo)<20:/\b(?:College Station|Bryan)\b/i.test(address)
-  if(!title||!url||!inArea||!venue||!Array.isArray(e.event_instances))return []
-  const labels=Object.values(e.filters||{}).flat().map(x=>eventText(x?.name)).join(' ')
-  const candidates=title+' '+labels
-  const type=/\b(?:athletics|sports|basketball|football|baseball|volleyball|softball|soccer|vs\.?)\b/i.test(candidates)?'sports':/\b(?:music|concert|recital)\b/i.test(candidates)?'music':'community'
-  return e.event_instances.slice(0,40).flatMap(({event_instance:x}={})=>{
-   if(!x||x.canceled||x.cancelled)return []
-   const start=eventEpoch(x.start),end=eventEpoch(x.end)
-   if(!Number.isFinite(start))return []
-   return [{title,type,start,end:Number.isFinite(end)?end:null,hasTime:!x.all_day&&!e.all_day&&/T/.test(x.start),
-    venue,market:'collegeStation',source:'Texas A&M University Events',url,price:'',
-    ...(hasPoint?{eventPoint:[la,lo]}:{}),...(type==='sports'?{sport:inferEventSport({title,categories:labels})}:{})}]
-  })
+ return data.slice(0,1000).flatMap(e=>{
+  if(!e||e.is_canceled||e.is_online&&!e.location) return []
+  const title=eventText(e.title),place=eventText(e.location),venue=eventText(e.location_title)||place
+  const url=eventLink(e.url,kamuCalendarHost)
+  const la=Number(e.location_latitude),lo=Number(e.location_longitude)
+  const hasPoint=!!(e.location_latitude&&e.location_longitude)&&Number.isFinite(la)&&Number.isFinite(lo)&&Math.abs(la)<=90&&Math.abs(lo)<=180
+  const addressMatch=place.match(/\b(College Station|Bryan)\s*,?\s+(?:TX|Texas)\b/i)
+  const inArea=hasPoint?miles(zone.lat,zone.lon,la,lo)<20:!!addressMatch
+  const start=eventEpoch(e.date_iso),end=eventEpoch(e.date2_iso)
+  if(!title||!url||!venue||!inArea||!Number.isFinite(start))return []
+  const candidates=title+' '+eventText(e.event_types)
+  const sport=inferEventSport({title,categories:candidates})
+  const type=sport||/\b(?:athletics|sports|equestrian)\b/i.test(candidates)?'sports':/\b(?:live music|music|concert|recital|symphony|orchestra)\b/i.test(candidates)?'music':'community'
+  return [{title,type,start,end:Number.isFinite(end)&&end>=start?end:null,hasTime:!e.is_all_day&&!!e.date_time,
+   venue,market:'collegeStation',source:'KAMU Community Calendar',url,price:eventText(e.cost),
+   ...(addressMatch?{eventCity:/^bryan$/i.test(addressMatch[1])?'Bryan, TX':'College Station, TX'}:{}),
+   ...(hasPoint?{eventPoint:[la,lo]}:{}),...(sport?{sport}:{})}]
  })
 }
 export async function localEvents(lat,lon,r,at=Date.now()){
@@ -170,8 +169,7 @@ export async function localEvents(lat,lon,r,at=Date.now()){
  const incoming=[]
  if(use('collegeStation')){
   const start=eventDay(at)
-  const q=new URLSearchParams({start,days:'31',pp:'100'})
-  incoming.push(['Texas A&M University Events',tamuCalendar,()=>cached('lp-event-tamu:'+start,720000,async()=>collegeStationRows(await read('https://'+tamuCalendarHost+'/api/2/events?'+q,5500)))])
+  incoming.push(['KAMU Community Calendar',kamuCalendar,()=>cached('lp-event-kamu:'+start,720000,async()=>collegeStationRows(await read(kamuEvents,5500)))])
   sources.push({name:'Visit College Station events calendar',url:collegeStationCalendar,status:'browse official calendar'})
  }
  if(use('jonesboro'))incoming.push(['Jonesboro A&P',eventCalendar,()=>cached('lp-event-tour:'+eventDay(at),720000,async()=>tourRows(await read('https://tourjonesboro.com/wp-json/tribe/events/v1/events?per_page=30&start_date='+eventDay(at),4200)))])
@@ -194,8 +192,8 @@ export async function localEvents(lat,lon,r,at=Date.now()){
  for(const e of [...passed,...openingNotices.filter(o=>use(o.market)&&o.reviewBy>=nowDay)]){
   const d=e.eventPoint?miles(lat,lon,...e.eventPoint):selected.get(e.market), market=eventMarkets[e.market]
   if(d>maxDistance)continue
-  const {listedTickets,eventPoint,...entry}=e, ticketUrl=sportsTicketLink(e,at)
-  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
+  const {listedTickets,eventPoint,eventCity,...entry}=e, ticketUrl=sportsTicketLink(e,at)
+  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:eventCity||market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
  }
  results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
  return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!incoming.length,hasCalendarSources:incoming.length>0}

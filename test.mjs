@@ -861,34 +861,35 @@ assert.equal(localFetches.join(','),'www.kbtx.com,wtaw.com,www.whiterivernow.com
 console.log('Named regional providers bypass the general news lookup and remain confined to their markets')
 
 
-const csGeo={latitude:30.62,longitude:-96.34}
 const nextFixture=new Date(Date.now()+86400000).toISOString().slice(0,10)+'T19:00:00-06:00'
-const csCalendarRows=[{event:{
- title:'Campus arts concert',location_name:'College Station auditorium',address:'College Station, TX',
- localist_url:'https://localist.marcomm.tamu.edu/event/test-concert',geo:csGeo,
- event_instances:[{event_instance:{start:nextFixture}}]
-}},{event:{
- title:'Not near selected city',location_name:'Galveston campus',address:'Galveston, TX',
- localist_url:'https://localist.marcomm.tamu.edu/event/test-distant',geo:{latitude:29.3,longitude:-94.8},
- event_instances:[{event_instance:{start:nextFixture}}]
-}}]
+const csCalendarRows=[
+ {title:'Campus arts concert',location:'College Station auditorium',url:'https://calendar.tamu.edu/kamu-community/event/1',location_latitude:30.62,location_longitude:-96.34,date_iso:nextFixture,date_time:'7:00 pm'},
+ {title:'Local museum',location:'Museum, Bryan, TX 77802',url:'https://calendar.tamu.edu/kamu-community/event/2',date_iso:nextFixture,is_all_day:1},
+ {title:'Not near selected city',location:'Galveston campus, Galveston, TX',url:'https://calendar.tamu.edu/kamu-community/event/3',date_iso:nextFixture},
+ {title:'Canceled nearby',is_canceled:1,location:'College Station, Texas',url:'https://calendar.tamu.edu/kamu-community/event/4',date_iso:nextFixture},
+ {title:'Wrong source',location:'College Station, Texas',url:'https://example.org/event',date_iso:nextFixture}
+]
 const saveEventFetch=global.fetch
 const checkedEventHosts=[]
 global.fetch=async url=>{
  const parsed=new URL(url);checkedEventHosts.push(parsed.hostname)
- assert.equal(parsed.hostname,'localist.marcomm.tamu.edu')
- return Response.json({events:csCalendarRows})
+ assert.equal(parsed.hostname,'calendar.tamu.edu')
+ assert.equal(decodeURIComponent(parsed.pathname),'/live/json/events/group/KAMU Community Calendar')
+ return Response.json(csCalendarRows)
 }
 const csEvents=await (await get('/api/news-agent?kind=events&lat=30.628&lon=-96.3344&radius=25')).json()
-assert.equal(csEvents.events.length,1)
+assert.equal(csEvents.events.length,2)
 assert.equal(csEvents.events[0].city,'College Station, TX')
 assert.equal(csEvents.events[0].type,'music')
 assert.equal(csEvents.events[0].zone,'local')
 assert.equal(csEvents.events[0].distanceKind,'venue, straight line')
+assert.equal(csEvents.events[1].city,'Bryan, TX')
+assert.equal(csEvents.events[1].hasTime,false)
+assert(csEvents.sources.some(s=>s.name==='KAMU Community Calendar'&&s.status==='connected'))
 assert(csEvents.sources.some(s=>s.url==='https://visit.cstx.gov/events/'))
 const csUncovered=await (await get('/api/news-agent?kind=events&lat=39.7392&lon=-104.9903&radius=25')).json()
 assert.deepEqual(csUncovered.events,[]);assert.equal(csUncovered.hasCalendarSources,false)
-assert.deepEqual(checkedEventHosts,['localist.marcomm.tamu.edu'])
+assert.deepEqual(checkedEventHosts,['calendar.tamu.edu'])
 global.fetch=saveEventFetch
 assert(eventUi.includes("api('news-agent',{kind:'events'})"))
 assert.match(eventUi,/key===areaKey\(\)&&detail.open/)
