@@ -93,8 +93,8 @@ const feeds={
  jrn:['Jonesboro Right Now','https://jonesbororightnow.com/news/feed/']
 }
 
-// A short public publisher description, never the publisher page body.
-async function publisherDescription(id,story){
+// Only public metadata from an exact, verified publisher article URL.
+async function publisherMetadata(id,story){
  try{
   const page=new URL(story.url)
   const host=page.hostname.replace(/^www\./,'')
@@ -119,16 +119,33 @@ async function publisherDescription(id,story){
     const attrs={}
     for(const m of tag.matchAll(/\s([a-z:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/gi))attrs[m[1].toLowerCase()]=m[2]??m[3]??m[4]
     const key=(attrs.property||attrs.name||'').toLowerCase()
-    if(['robots','googlebot','og:description','description','og:type'].includes(key)&&typeof attrs.content==='string')meta[key]=attrs.content
+    if(['robots','googlebot','og:description','description','og:type','og:image','og:image:secure_url','twitter:image'].includes(key)&&typeof attrs.content==='string')meta[key]=attrs.content
    }
    if(/noarchive|nosnippet|max-snippet\s*:\s*0/i.test([meta.robots,meta.googlebot].filter(Boolean).join(' ')))return ''
-   const max=([meta.robots,meta.googlebot].filter(Boolean).join(' ').match(/max-snippet\s*:\s*(\d+)/i)||[])[1]
+   const robots=[meta.robots,meta.googlebot,rsp.headers.get('x-robots-tag')].filter(Boolean).join(' ')
+   const max=(robots.match(/max-snippet\s*:\s*(\d+)/i)||[])[1]
    const cap=Math.min(300,max===undefined?300:Number(max))
    const raw=feedText(meta['og:description']||meta.description||'').replace(/\s+/g,' ').trim()
-   if(cap<35||raw.length<35||titleKey(raw)===titleKey(story.title)||/^(read more|sign in|subscribe|access denied)\b/i.test(raw))return ''
-   return raw.length<=cap?raw:raw.slice(0,cap-1).replace(/\s+\S*$/,'').trim()+'…'
+   let description='',image=''
+   if(cap>=35&&raw.length>=35&&titleKey(raw)!==titleKey(story.title)&&!/^(read more|sign in|subscribe|access denied)\b/i.test(raw)){
+    description=raw.length<=cap?raw:raw.slice(0,cap-1).replace(/\s+\S*$/,'').trim()+'…'
+   }
+   if(!/noimageindex/i.test(robots)){
+    for(const value of [meta['og:image:secure_url'],meta['og:image'],meta['twitter:image']]){
+     if(!value||value.length>1600)continue
+     try{
+      const photo=new URL(decode(value),page),host=photo.hostname
+      if(photo.protocol==='https:'&&!photo.port&&!photo.username&&!photo.password&&
+         (host===page.hostname||host.endsWith('.'+page.hostname.replace(/^www\./,''))||
+          host===page.hostname.replace(/^www\./,'')||/^(?:[a-z0-9-]+\.)*(?:arcpublishing\.com|sagacom\.com|wp\.com)$/.test(host))){
+       photo.hash='';image=photo.href;break
+      }
+     }catch{}
+    }
+   }
+   return {description,image}
   })
- }catch{return ''}
+ }catch{return null}
 }
 const publisherXml=id=>cached('xml'+id,60000,()=>read(feeds[id][1],6500,false))
 async function direct(id){
@@ -311,9 +328,14 @@ export default {async fetch(req,env={}){
     if(!Object.hasOwn(feeds,id)||(!url&&!titleKey(title||''))||url?.length>1600||title?.length>400)return send({},400)
     const xml=await publisherXml(id)
     const [story]=url?parse(xml,feeds[id][0],url):parse(xml,feeds[id][0],null,title)
+    if(q.get('photo')==='1'){
+     if(!story)return send({},404)
+     const metadata=await publisherMetadata(id,story)
+     return send({image:metadata?.image||''})
+    }
     if(story&&(!story.body||titleKey(story.body)===titleKey(story.title))){
      story.body=''
-     const description=await publisherDescription(id,story)
+     const {description}=await publisherMetadata(id,story)||{}
      if(description){story.body=description;story.excerpt=true;story.publisherDescription=true}
     }
     return story?send(story):send({},404)

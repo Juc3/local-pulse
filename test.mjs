@@ -137,7 +137,7 @@ console.log('Restaurant controls, ranking cutoff, attribution, and disabled-prov
 
 const localTools = await (await get('/local-tools.js')).text()
 assert.match(html, /<script src="local-tools\.js"><\/script>/)
-assert.match(await (await get('/app.js')).text(), /localToolsPreview=fullAppPreview&&previewQuery\.get\('localTools'\)==='1'/)
+assert.match(await (await get('/app.js')).text(), /localToolsPreview=fullAppPreview&&previewQuery\.get\('localTools'\)!=='0'/)
 for (const name of ['Before You Leave','Your Daily Report']) assert(localTools.includes(name))
 assert.match(localTools, /safe\('atmosphere',params\)/)
 assert.match(localTools, /e\.zone==='local'/)
@@ -145,8 +145,8 @@ assert.match(localTools, /x\.expires\|\|Date\.parse\(x\.expires\)>Date\.now\(\)/
 assert.doesNotMatch(localTools, /serviceWorker|Notification\.requestPermission/)
 console.log('Private daily tools entrypoints and data flow passed')
 
-assert.match(html,/Version 0\.0\.3/)
-assert.doesNotMatch(html,/Version 0\.0\.4/)
+assert.match(html,/Version 0\.0\.4/)
+assert.doesNotMatch(html,/Version 0\.0\.3/)
 assert.match(await (await get('/local-tools.css')).text(), /#eventsPreview \.ev-card/)
 
 const eventUi=await (await get('/events-preview.js')).text()
@@ -176,13 +176,17 @@ global.fetch=async (url,init)=>{
  if(url===fallbackStory){
   publisherPages++
   assert.equal(init.redirect,'error')
-  return new Response('<html><head><meta content="The city shared an update on its Saturday library hours." property="og:description"></head><body>Not a summary</body></html>',{headers:{'Content-Type':'text/html'}})
+  return new Response('<html><head><meta content="The city shared an update on its Saturday library hours." property="og:description"><meta property="og:image:secure_url" content="https://example.org/wrong.jpg"><meta property="og:image" content="/photos/library.jpg"></head><body>Not a summary</body></html>',{headers:{'Content-Type':'text/html'}})
  }
  return new Response(fallbackRSS)
 }
 const extra=await (await get('/api/article?id=jrn&title=Fixture%20headline%20only')).json()
 assert.equal(extra.publisherDescription,true)
 assert.equal(extra.body,'The city shared an update on its Saturday library hours.')
+const photo=await (await get('/api/article?photo=1&id=jrn&title=Fixture%20headline%20only')).json()
+assert.equal(photo.image,'https://jonesbororightnow.com/photos/library.jpg')
+assert.equal((await get('/api/article?photo=1&id=jrn&url='+encodeURIComponent('https://example.org/news/123456-no'))).status,404)
+
 assert.equal(publisherPages,1)
 assert.equal((await get('/api/article?id=jrn&url='+encodeURIComponent('https://example.org/news/123456-no'))).status,404)
 assert.equal(publisherPages,1)
@@ -337,14 +341,54 @@ assert.match(splitConsole,/@media \(prefers-reduced-motion: no-preference\)/)
 console.log('Split Console tap motion and reduced-motion guard passed')
 
 const feedTouchScript=await (await get('/app.js')).text()
-const pressStart=feedTouchScript.indexOf('let feedTapTimer')
-const pressEnd=feedTouchScript.indexOf('function render()',pressStart)
-let opened=0,flash=false,touchTimer
-const pulseVariables={}
-const fakeCard={isConnected:true,offsetWidth:400,getBoundingClientRect:()=>({left:20,width:400,top:100,height:200}),closest:()=>null,style:{setProperty:(name,v)=>pulseVariables[name]=v},classList:{add:()=>flash=true,remove:()=>flash=false}}
-const feedTouch=readerVm.runInNewContext(feedTouchScript.slice(pressStart,pressEnd)+';tapFeedStory',{fullAppPreview:true,prefs:{},matchMedia:()=>({matches:false}),openStory:()=>opened++,setTimeout:(f,ms)=>{if(ms===115)touchTimer=f;return ms},clearTimeout:()=>{}})
-feedTouch({},fakeCard,{}, {detail:1,clientX:120,clientY:250});assert.equal(pulseVariables['--feed-pulse-origin'],'25%');assert.equal(pulseVariables['--feed-pulse-depth'],'75%');assert.equal(flash,true);assert.equal(opened,0);touchTimer();assert.equal(opened,1)
-feedTouch({},fakeCard,{}, {detail:0});assert.equal(opened,2)
-assert.match(chosenFeedFace,/animation:feedDividerRipple/)
-assert.match(chosenFeedFace,/animation:feedCardFlash/)
-console.log('Feed divider ripple opens the story and leaves keyboard access immediate')
+assert.doesNotMatch(feedTouchScript,/feedTapTimer|tapFeedStory/)
+assert.doesNotMatch(chosenFeedFace,/feedDividerRipple|feedCardFlash/)
+assert.match(feedTouchScript,/a.onclick=\(\)=>openStory\(x,\{fromFeed:true,trigger:a\}\)/)
+console.log('0.0.4 opens stories directly without a ripple delay')
+
+
+const imgStart=readerCore.indexOf('function usablePhotoWidth')
+const imgEnd=readerCore.indexOf('function articleText',imgStart)
+const imgRegion={firstElementChild:null,querySelectorAll(){return this.firstElementChild?[this.firstElementChild]:[]},replaceChildren(img){this.firstElementChild=img}}
+const imgReader={open:true,clientWidth:390};let candidateImg,requestedPhoto=0
+const putImg=readerVm.runInNewContext(readerCore.slice(imgStart,imgEnd)+';articlePicture',{
+ Number,Math,articleRun:5,$:(id)=>id==='articlePicture'?imgRegion:imgReader,
+ node:()=>candidateImg={getAttribute(){return this.src},classList:{toggle(k,v){this.small=v}},style:{setProperty(k,v){this.limit=v}}}
+})
+putImg('https://example.org/thumb.jpg',5,()=>requestedPhoto++)
+candidateImg.naturalWidth=150;candidateImg.naturalHeight=100;candidateImg.onload()
+assert.equal(imgRegion.firstElementChild.classList.small,true);assert.equal(imgRegion.firstElementChild.style.limit,'187px');assert.equal(requestedPhoto,1)
+putImg('https://example.org/smaller.jpg',5)
+candidateImg.naturalWidth=100;candidateImg.naturalHeight=90;candidateImg.onload()
+assert.match(imgRegion.firstElementChild.src,/thumb.jpg$/)
+putImg('https://example.org/original.jpg',5)
+candidateImg.naturalWidth=1024;candidateImg.naturalHeight=700;candidateImg.onload()
+assert.match(imgRegion.firstElementChild.src,/original.jpg$/);assert.equal(imgRegion.firstElementChild.classList.small,false)
+putImg('https://example.org/previous.jpg',4)
+candidateImg.naturalWidth=1600;candidateImg.naturalHeight=900;candidateImg.onload()
+assert.match(imgRegion.firstElementChild.src,/original.jpg$/)
+console.log('Publisher photo upgrade and proportional thumbnail fallback passed')
+
+const dockStyles=await (await get('/clean-dock.css')).text()
+assert.match(dockStyles,/font-family:"Clean Dock"/)
+assert.match(dockStyles,/animation:nightStoryEnter \.17s/)
+assert.match(dockStyles,/img.reader-small-photo/)
+assert.doesNotMatch(html,/night-signal\.js/)
+console.log('Selected B styling and motion are present without the B dashboard')
+
+const list004=await (await get('/reading-list.js')).text()
+assert.match(html,/<script src="reading-list\.js"><\/script>/)
+assert.match(list004,/localPulseReadingList004/)
+assert.match(list004,/localStorage.setItem/)
+assert.match(list004,/body.trim\(\).slice\(0,240\)/)
+assert.match(await (await get('/reader.js')).text(),/pulse:story-open/)
+console.log('0.0.4 device-local reading list passed')
+assert.match(dockStyles,/-webkit-tap-highlight-color:transparent/)
+assert.match(dockStyles,/\[data-feed-input="pointer"\][^{}]*headline-action:focus/)
+assert.match(dockStyles,/headline-action:focus-visible/)
+assert.match(feedTouchScript,/dataset.feedInput='pointer'/)
+console.log('Article touch boxes removed while retaining keyboard focus')
+assert.match(feedTouchScript,/media.append\(pic,kicker\)/)
+assert.match(feedTouchScript,/media.remove\(\);card.classList.remove\('feed-card-with-photo'\);div.prepend\(kicker\)/)
+assert.match(dockStyles,/feed-photo-block img/)
+console.log('Photo captions stay below images and recover if the image fails')

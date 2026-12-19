@@ -1,0 +1,100 @@
+/* Selected Night Signal refinements; the rest of 0.0.3 keeps its look. */
+@font-face{font-family:"Clean Dock";src:url("/fonts/manrope.woff2") format("woff2");font-weight:400 700;font-display:swap}
+.full-app-preview{--clean-dock-line:color-mix(in srgb,var(--ink) 19%,var(--paper))}
+.full-app-preview nav.filters{
+ padding-inline:clamp(8px,3vw,18px);border-top:1px solid var(--clean-dock-line);
+ background:color-mix(in srgb,var(--paper) 91%,var(--head));backdrop-filter:blur(16px);
+}
+.full-app-preview nav.filters > button.filter{
+ font-family:"Clean Dock",system-ui,sans-serif!important;font-style:normal;font-size:clamp(.65rem,2.75vw,.75rem);letter-spacing:0;
+ background:transparent;color:var(--ink);text-transform:none;border-radius:13px;box-shadow:none;
+}
+.full-app-preview .page nav.main-page-dock > button.filter {
+ background:transparent;color:var(--ink);font-style:normal;font-size:clamp(.65rem,2.75vw,.75rem);
+}
+.full-app-preview nav.filters > button.filter.active::before{
+ clip-path:none;border-radius:13px;background:color-mix(in srgb,var(--accent) 22%,var(--paper));border:1px solid var(--clean-dock-line);
+}
+.full-app-preview nav.filters > button.filter.active::after{
+ inset:auto 39% 2px;height:2px;width:auto;background:var(--accent);
+}
+/* A native-feeling pressed surface; no expanding rings or tap delay. */
+.full-app-preview :is(#feed,#worldNews) .feed-card:active {
+ background:color-mix(in srgb,var(--paper) 90%,var(--accent));
+ border-color:color-mix(in srgb,var(--clean-dock-line) 70%,var(--accent));
+}
+
+/* Blend the press and opening instead of holding for a separate effect. */
+@media (prefers-reduced-motion: no-preference) {
+ .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card {
+  transition:background-color .14s ease-out,border-color .14s ease-out;
+ }
+ .full-app-preview body:not(.reduce) :is(#feed,#worldNews) .feed-card:active {
+  transition-duration:.075s;
+ }
+ .full-app-preview body:not(.reduce) #reader[open] > article {
+  animation:nightStoryEnter .17s cubic-bezier(.2,.75,.25,1) both;
+ }
+ .full-app-preview body:not(.reduce) .publisher-open-prompt[open] {
+  animation:nightStoryEnter .15s cubic-bezier(.2,.75,.25,1) both;
+ }
+}
+@keyframes nightStoryEnter {
+ from {opacity:.45;transform:translateY(4px)}
+ to {opacity:1;transform:translateY(0)}
+}
+
+/* Retain a small genuine thumbnail rather than stretching it edge-to-edge. */
+.full-app-preview #reader.reader-quiet #articlePicture img.reader-small-photo {
+ width:min(100%,var(--reader-photo-limit));
+ height:auto;
+ max-height:min(35dvh,22rem);
+ margin-inline:auto;
+ aspect-ratio:auto;
+ object-fit:contain;
+}
+
+.full-app-preview .saved-home-entry{display:flex;justify-content:flex-end;margin:0 0 .4rem}
+.full-app-preview .saved-home-entry[hidden],.full-app-preview .signal-save-story[hidden]{display:none}
+.full-app-preview :is(.saved-home-entry,.signal-saved,.reader-copy) :is(.signal-secondary,.signal-save-story){
+ min-height:44px;border:1px solid var(--clean-dock-line);border-radius:999px;padding:.38rem .9rem;background:var(--wash);color:var(--ink)
+}
+.full-app-preview .reader-copy .signal-save-story{margin:.25rem 0 .75rem}
+.full-app-preview .reader-copy .signal-save-story[aria-pressed=true]{background:var(--accent);color:var(--onaccent)}
+.full-app-preview .signal-saved-row{border:1px solid var(--clean-dock-line);border-radius:1rem;background:var(--wash)}
+.full-app-preview .signal-saved .signal-caption{color:var(--muted);font-size:.78rem}
+.signal-sheet-head{display:flex;justify-content:space-between;gap:.75rem;align-items:center;margin:.65rem 0}
+.signal-sheet-head h1{margin:0;font-size:clamp(2rem,8vw,3.65rem);line-height:1}
+.signal-saved-rows{display:grid;gap:.65rem;margin-top:1rem}
+.signal-saved-row{display:flex;justify-content:space-between;gap:.7rem;align-items:center;padding:.75rem;border-radius:1rem}
+.signal-saved-row > div{min-width:0}
+ .full-app-preview .signal-story-button{background:transparent;border:0;color:var(--ink);text-align:start;line-height:1.28;padding:.1rem 0;min-height:44px;font-weight:740}
+.signal-empty{margin:0;padding:1rem;background:var(--wash);color:var(--muted);border-radius:1rem}
+
+/* On touch, only the card press is visible; keyboard traversal keeps its ring. */
+.full-app-preview :is(#feed,#worldNews) :is(.feed-card,.headline-action) {
+ -webkit-tap-highlight-color:transparent;
+}
+.full-app-preview :is(#feed,#worldNews) .headline-action:focus-visible {
+ outline:2px solid var(--ink);
+ outline-offset:4px;
+ border-radius:3px;
+}
+.full-app-preview[data-feed-input="pointer"] :is(#feed,#worldNews) .headline-action:focus {
+ outline:none;
+}
+
+/* The category dot and label are one caption, directly under their photo. */
+.full-app-preview #feed .feed-card-with-photo {
+ display:grid;
+ grid-template-columns:clamp(88px,28%,160px) minmax(0,1fr);
+ gap:.8rem;
+ align-items:start;
+}
+.full-app-preview #feed .feed-card-with-photo:is(:first-of-type) {grid-template-columns:minmax(0,1fr);gap:.42rem}
+.full-app-preview #feed .feed-card-with-photo .feed-photo-block img {
+ display:block;width:100%;float:none;margin:0 0 .35rem;
+}
+.full-app-preview #feed .feed-card-with-photo .feed-photo-block .card-kicker {line-height:1.14}
+.full-app-preview #feed .feed-card-with-photo .feed-card-copy {min-width:0}
+.full-app-preview #feed .feed-card-with-photo .feed-card-copy h3 {margin-top:0}

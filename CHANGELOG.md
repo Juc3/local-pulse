@@ -1,5 +1,5 @@
 # Changelog
 
-## 0.0.3
+## 0.0.4
 
-Original 0.0.3, before the experimental redesign.
+Current build: clean navigation, smooth reader, Reading list and better source photos.

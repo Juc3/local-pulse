@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <title>Local Pulse</title>
-<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="weather-atmosphere.css"><link rel="stylesheet" href="weather-radar-first.css"><link rel="stylesheet" href="reader-preview.css"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css"><link rel="stylesheet" href="feed-fonts.css"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css"></head>
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="weather-atmosphere.css"><link rel="stylesheet" href="weather-radar-first.css"><link rel="stylesheet" href="reader-preview.css"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css"><link rel="stylesheet" href="feed-fonts.css"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css"><link rel="stylesheet" href="clean-dock.css?v=004-flow"></head>
 <body>
   <div id="pull" role="status"><svg width="42" height="42" viewBox="0 0 48 48" fill="none" stroke="#70f1db" stroke-width="2.5"><path d="M24 7v6M5 22v9m38-9v9M16 38v4m16-4v4"/><circle cx="24" cy="6" r="3" fill="#70f1db"/><rect x="9" y="13" width="30" height="25" rx="9" fill="#0e2031"/><path d="M17 22v5m14-5v5m-11 4h8"/></svg><span id="pullText">Scouting for new reports</span></div><div class="app-shell">
     <section class="main-masthead" id="mainMasthead" aria-label="Local Pulse header"><header class="topbar">
@@ -26,7 +26,7 @@
 <div class="strip"><button id="pickArea" aria-controls="locationPanel" aria-expanded="true">Choose location</button><button id="forecastBtn" aria-haspopup="dialog" aria-controls="weather" aria-label="Weather radar and weekly forecast"><span id="weatherIcon">☁</span> Weather <span id="temperature"></span><span aria-hidden="true">›</span></button></div>
 </section>
 <dialog id="settings" class="page"><div class="line"><h1>Settings</h1><button class="done">Done</button></div>
-<p class="app-version">Version 0.0.3</p>
+<p class="app-version">Version 0.0.4</p>
 <h2>Location</h2><button id="settingsArea" type="button">Change location</button>
 <h2>Appearance</h2><label class="line">Display <select id="displayMode"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
 <h2>Signal colors</h2><div id="themes"></div>
@@ -143,5 +143,5 @@
 </dialog>
 <div id="toast" class="toast" role="status"></div>
   <script src="leaflet.js"></script><script src="app.js"></script><script src="maps.js"></script><script src="reader.js"></script><script src="views.js"></script><script src="sticky-masthead.js"></script><script src="weather-atmosphere.js"></script><script src="weather-rf-layers.js"></script><script src="weather-radar-first.js"></script><script src="reader-preview.js"></script><script src="reader-layout-lab.js"></script><script src="home-recap.js"></script><script src="events-preview.js"></script><script src="local-tools.js"></script><script src="preview-area.js"></script>
-<script src="world-news.js"></script><script src="feed-fonts.js"></script></body>
+<script src="world-news.js"></script><script src="feed-fonts.js"></script><script src="reading-list.js"></script></body>
 </html>

@@ -22,10 +22,27 @@ for(const [glyph,label] of emoji){
  }
  $('reactions').append(b)
 }
-function articlePicture(src){
- if(typeof src!=='string'||(!/^https:\/\//.test(src)&&src!=='/quiet-library.jpg')||$('articlePicture').firstChild?.src===src)return
+function usablePhotoWidth(width,height){
+ return Number.isFinite(width)&&Number.isFinite(height)?Math.max(0,Math.min(width,height*16/9)):0
+}
+function articlePicture(src,run=articleRun,onSmall){
+ if(typeof src!=='string'||(!/^https:\/\//.test(src)&&src!=='/quiet-library.jpg'))return
+ const region=$('articlePicture')
+ if([...region.querySelectorAll('img')].some(img=>img.getAttribute('src')===src))return
  const img=node('img','');img.alt='';img.decoding='async';img.referrerPolicy='no-referrer'
- img.onerror=()=>img.remove();img.src=src;$('articlePicture').replaceChildren(img)
+ img.onload=()=>{
+  if(run!==articleRun||!$('reader').open)return
+  const candidate=usablePhotoWidth(img.naturalWidth,img.naturalHeight), existing=region.firstElementChild
+  const existingWidth=existing?usablePhotoWidth(existing.naturalWidth,existing.naturalHeight):0
+  if(!candidate||(existingWidth&&candidate<existingWidth*1.18))return
+  const visible=Math.min(624,Math.max(300,$('reader').clientWidth-40))
+  const small=candidate<visible
+  img.classList.toggle('reader-small-photo',small)
+  if(small)img.style.setProperty('--reader-photo-limit',Math.floor(Math.min(visible,img.naturalWidth*1.25))+'px')
+  region.replaceChildren(img)
+  if(candidate<visible*1.25)onSmall?.()
+ }
+ img.src=src
 }
 function articleText(text){
  const content=typeof text==='string'?text.trim():''
@@ -82,6 +99,15 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  const publisher=story.publisher||({'KAIT 8':'kait','NEA Report':'nea','Jonesboro Right Now':'jrn'})[story.source]
  const query=story.publisher&&story.url?{id:publisher,url:story.url}:{id:publisher,title:story.title}
  const hasSource=!!publisher
+ let photoRequested=false
+ async function requestSharperPhoto(){
+  if(photoRequested||!hasSource||story.sample||run!==articleRun)return
+  photoRequested=true
+  try{
+   const data=await loadPublisherArticle({...query,photo:'1'},controller.signal)
+   if(run===articleRun&&$('reader').open)articlePicture(data?.image,run)
+  }catch{}
+ }
  let prepared=null
  const verifyFirst=fullAppPreview&&fromFeed&&original&&!usableStoryBody(story.body,story.title)
  if(verifyFirst){
@@ -97,9 +123,10 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  put('articleTitle',story.title)
  if($('readerQuietCategory'))put('readerQuietCategory',story.sample?'Community · Sample':({world:'World news',news:'Local news',government:'Government',traffic:'Traffic',public:'Community',alerts:'Weather alert'})[story.category]||'Local story')
  put('articleCredit',[story.source,Number.isFinite(story.time)?stamp(story.time):''].filter(Boolean).join(' · '))
- $('articlePicture').replaceChildren();articlePicture(story.image);articleText(story.body)
+ $('articlePicture').replaceChildren();articlePicture(story.image,run,requestSharperPhoto);articleText(story.body)
  showReactions(false);reactionStates()
  articleStatus(hasSource?'Loading publisher text…':story.body?'':'Only the headline was available from this source.',!story.body)
+ document.dispatchEvent(new CustomEvent('pulse:story-open',{detail:{story}}))
  if(!$('reader').open)$('reader').showModal()
  $('reader').scrollTop=0
  if(!hasSource)return
@@ -108,7 +135,7 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
   const d=prepared||await loadPublisherArticle(query,controller.signal)
   if(run!==articleRun||!$('reader').open)return
   if(!d){articleStatus(story.body?'Publisher excerpt':'Only the headline was available from this source.',!story.body);return}
-  articlePicture(d.image)
+  articlePicture(d.image,run,requestSharperPhoto)
   if(!story.sample&&safeOriginalArticle(d.url))currentOriginalArticle=safeOriginalArticle(d.url)
   if(d.body)articleText(d.body)
   const available=d.body||story.body
