@@ -92,7 +92,21 @@ async function loadPublisherArticle(query,signal){
  if(!res.ok)throw Error()
  return res.json()
 }
+let openingStoryCard=null,openingStoryTimer=null
+function showStoryOpening(trigger){
+ clearTimeout(openingStoryTimer)
+ openingStoryCard?.classList.remove('is-opening-story')
+ const card=trigger?.closest('.feed-card')||null
+ openingStoryCard=card
+ if(!card)return
+ card.classList.add('is-opening-story')
+ openingStoryTimer=setTimeout(()=>{
+  card.classList.remove('is-opening-story')
+  openingStoryCard=null
+ },220)
+}
 async function openStory(story,{fromFeed=false,trigger=null}={}){
+ if(fromFeed)showStoryOpening(trigger)
  if(fromFeed&&document.documentElement.dataset.feedInput==='pointer'&&document.activeElement===trigger)trigger.blur()
  const run=++articleRun
  readerRequest?.abort();readerRequest=new AbortController()
