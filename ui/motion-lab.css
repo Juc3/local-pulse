@@ -1,4 +1,4 @@
-/* Motion is layered on top of the original app; it does not move layout boxes. */
+/* Motion Lab is layered on top of the original app; it does not move layout boxes. */
 html.motion-b { --motion-ease:cubic-bezier(.16,.84,.24,1); }
 .motion-lab {
   margin:0 0 1rem; padding:1rem; border:1px solid var(--line); border-radius:1.12rem;

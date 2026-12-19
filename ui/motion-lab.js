@@ -9,7 +9,7 @@
  root.classList.add('motion-b')
  const settings=document.querySelector('#settings')
  const lab=node('section','','motion-lab')
- const kicker=node('p','Accessibility & effects','motion-kicker'), title=node('h2','Motion')
+ const kicker=node('p','0.0.4 B · Private experiment','motion-kicker'), title=node('h2','Motion Lab')
  title.id='motionLabTitle';lab.setAttribute('aria-labelledby',title.id)
  const row=node('div','','motion-options'), caption=node('p','Change the feel of taps and screen changes without changing the feed.')
  const status=node('output','','motion-lab-output');status.setAttribute('aria-live','polite')
