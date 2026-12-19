@@ -79,20 +79,34 @@
   overview.style.setProperty('--summary-back-w',box.width+'px')
   overview.style.setProperty('--summary-back-h',box.height+'px')
  }
- function showOverview(show){
+ let restoreSummaryButton=true
+ function showOverview(show,restoreButton=true){
   if(!fullAppPreview)return
-  if(!show){if(overview.open)overview.close();return}
+  if(!show){
+   quick.setAttribute('aria-expanded','false')
+   if(overview.open){
+    restoreSummaryButton=restoreButton
+    overview.close()
+   }
+   return
+  }
   if(overview.open||!reader.open)return
   readerPosition=reader.scrollTop
   showReactions(false);showSize(false);renderOverview()
   alignSummaryBack();overview.showModal();overviewSheet.scrollTop=0;quick.setAttribute('aria-expanded','true')
  }
  quick.onclick=()=>showOverview(!overview.open)
- overviewDone.onclick=overviewBack.onclick=()=>showOverview(false)
+ overviewDone.onclick=overviewBack.onclick=e=>showOverview(false,e.detail===0)
+ overview.addEventListener('cancel',e=>{e.preventDefault();showOverview(false)})
  if(fullAppPreview)window.addEventListener('resize',()=>{if(overview.open)alignSummaryBack()})
  overview.addEventListener('close',()=>{
+  if(overview.open)return
   quick.setAttribute('aria-expanded','false')
-  if(reader.open){quick.focus({preventScroll:true});reader.scrollTop=readerPosition}
+  if(reader.open){
+   (restoreSummaryButton?quick:$('articleTitle')).focus({preventScroll:true})
+   reader.scrollTop=readerPosition
+  }
+  restoreSummaryButton=true
  })
  const observer=new MutationObserver(()=>{if(overview.open)renderOverview()})
  if(fullAppPreview){

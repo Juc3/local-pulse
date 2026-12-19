@@ -304,10 +304,29 @@ assert.match(chosenFeedFace, /#weather.radar-first/)
 console.log('Weather and compact Home typography stay consistent')
 
 const summaryBackScript=await (await get('/reader-preview.js')).text()
-assert.match(summaryBackScript,/overviewDone.onclick=overviewBack.onclick=\(\)=>showOverview\(false\)/)
+assert.match(summaryBackScript,/overviewDone.onclick=overviewBack.onclick=e=>showOverview\(false,e.detail===0\)/)
 assert.match(summaryBackScript,/reader.scrollTop=readerPosition/)
 assert.match(await (await get('/reader-preview.css')).text(),/#readerSummaryBack\{position:absolute/)
-console.log('Summary Close and bottom Back share the dismissal path')
+const summaryCss=await (await get('/reader-preview.css')).text()
+assert(summaryCss.includes(':active:not(#readerSummarize)'))
+assert(summaryCss.includes('#readerSummarize[aria-expanded=false]:focus{outline:none}'))
+const summaryCloser=summaryBackScript.slice(summaryBackScript.indexOf('let restoreSummaryButton='),summaryBackScript.indexOf(' const observer='))
+let summaryExpanded='true',focused='',closeCalls=0
+const closeHandlers={}
+const mockQuick={setAttribute:(key,value)=>{summaryExpanded=value},focus:()=>{focused='button'}}
+const mockReader={open:true,scrollTop:0}
+const mockOverview={open:true,close(){assert.equal(summaryExpanded,'false');this.open=false;closeCalls++;closeHandlers.close()},addEventListener:(name,fn)=>{closeHandlers[name]=fn}}
+const mockDone={},mockBack={}
+readerVm.runInNewContext(summaryCloser,{
+ quick:mockQuick,overview:mockOverview,overviewDone:mockDone,overviewBack:mockBack,
+ reader:mockReader,readerPosition:180,fullAppPreview:true,window:{addEventListener(){}},
+ $:()=>({focus:()=>{focused='title'}})
+})
+mockBack.onclick({detail:1})
+assert.equal(focused,'title');assert.equal(mockReader.scrollTop,180)
+mockOverview.open=true;summaryExpanded='true';mockDone.onclick({detail:0})
+assert.equal(focused,'button');assert.equal(closeCalls,2)
+console.log('Summary Back and Close clear the selected state and preserve scroll and keyboard focus')
 
 const feedReader=await (await get('/reader.js')).text()
 const bodyStart=feedReader.indexOf('function usableStoryBody(')
@@ -653,7 +672,7 @@ assert(!sportsStoryMatches('A woman training at the gym',['NBA']))
 assert(sportsStoryMatches('WNBA teams, NBA schedules',['NBA']))
 global.fetch=restoreSportsFetch
 assert(eventUi.includes("localSports=button('Local Sports'),mineSports=button('My Sports')"))
-assert(html.includes('<script src="my-sports.js"></script>'))
+assert.match(html,/<script src="my-sports\.js(?:\?[^"]*)?"><\/script>/)
 const mySportsUI=await (await get('/my-sports.js')).text()
 assert(mySportsUI.includes('localStorage.setItem(store,JSON.stringify(following))'))
 assert(mySportsUI.includes('Follow this exact phrase as a custom sports topic'))
@@ -754,3 +773,33 @@ assert.equal(directForecast.searchParams.get('forecast_days'),'7')
 assert.match(wsElements.outlook.textContent,/Open-Meteo/)
 assert.match(wsElements.radarNotice.inserted[0].children[3].children[0].textContent,/2026-12-18 10:00/)
 console.log('Weather Station renders live-schema instrument fields above the retained radar controls')
+
+const mainSportMerge=readerVm.runInNewContext(feedTouchScript.slice(feedTouchScript.indexOf('function mergeFollowedSports'),feedTouchScript.indexOf('function render(){'))+';mergeFollowedSports')
+const sportsLocal={title:'Grizzlies win at home',url:'https://publisher.example/local',category:'news'}
+const sportsExtra={title:'Grizzlies prepare for Saturday',url:'https://publisher.example/sports',category:'sports'}
+const resultSports=mainSportMerge([sportsLocal],[{...sportsLocal,title:'Grizzlies win at home!',url:'https://news.example/support'},sportsExtra,{...sportsExtra,title:'Other headline'}])
+assert.equal(resultSports.length,2)
+assert.equal(resultSports[0],sportsLocal)
+assert.equal(resultSports[1],sportsExtra)
+assert.match(feedTouchScript,/const showFollowed=filter==='all'&&!source/)
+assert.match(feedTouchScript,/sports:'My Sports'/)
+const mainFollows=new Map([['localPulseMySportsV004','["Memphis Grizzlies"]']]),mainListeners=new Map(),mainRows=[],mainQueries=[]
+const mainContext={
+ localStorage:{getItem:key=>mainFollows.get(key),setItem:(key,value)=>mainFollows.set(key,value)},
+ document:{addEventListener:(key,fn)=>mainListeners.set(key,fn)},filter:'all',
+ setFollowedSports:rows=>mainRows.push(rows),AbortSignal,URLSearchParams,fetch:async url=>{
+  mainQueries.push(url);return Response.json({stories:[sportsExtra],topics:[]})
+ }
+}
+const sportCore=readerVm.runInNewContext(mySportsUI.replace('return {mount}','return {mount,toggle}')+';mySports',mainContext)
+mainListeners.get('DOMContentLoaded')()
+await new Promise(setImmediate)
+assert.equal(mainQueries.length,1)
+assert.match(mainQueries[0],/topic=Memphis\+Grizzlies/)
+assert.equal(mainRows.at(-1)[0].title,sportsExtra.title)
+mainListeners.get('pulse:feed-render')()
+assert.equal(mainQueries.length,1)
+sportCore.toggle('Memphis Grizzlies')
+assert.equal(mainRows.at(-1).length,0)
+assert.equal(mainQueries.length,1)
+console.log('Main Feed uses existing sports follows, removes duplicates, and clears unfollowed stories')

@@ -169,14 +169,14 @@ html[data-motion="reduce"] dialog.reader-quick-take[open] .quick-take-sheet{anim
 #reader.reader-quiet .reader-four-tools>button+button::after{
  content:"";position:absolute;inset:4px auto 4px 0;width:1px;background:var(--quiet-line);pointer-events:none
 }
-#reader.reader-quiet .reader-four-tools>button:is(:active,[aria-expanded=true]){
+#reader.reader-quiet .reader-four-tools>button:is(:active:not(#readerSummarize),[aria-expanded=true]){
  background:transparent;color:var(--onaccent)
 }
-#reader.reader-quiet .reader-four-tools>button:is(:active,[aria-expanded=true])::before{
+#reader.reader-quiet .reader-four-tools>button:is(:active:not(#readerSummarize),[aria-expanded=true])::before{
  content:"";position:absolute;inset:3px;z-index:-1;pointer-events:none;
  border:0;border-radius:12px;background:var(--accent)
 }
-#reader.reader-quiet-reference .reader-four-tools>button:is(:active,[aria-expanded=true]){color:#fff}
+#reader.reader-quiet-reference .reader-four-tools>button:is(:active:not(#readerSummarize),[aria-expanded=true]){color:#fff}
 
 /* Full app type follows the reader's Literata default; never restyle the wordmark. */
 .full-app-preview body{font-family:var(--headline-font)}
@@ -205,3 +205,5 @@ html[data-motion="reduce"] dialog.reader-quick-take[open] .quick-take-sheet{anim
 .publisher-open-actions{display:flex;justify-content:flex-end;flex-wrap:wrap;gap:.5rem}
 .publisher-open-actions :is(a,button){box-sizing:border-box;display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:.4rem .9rem;border:1px solid var(--line);border-radius:14px;background:var(--wash);color:var(--ink);font-weight:650;text-decoration:none}
 .publisher-open-actions a{background:var(--accent);color:var(--onaccent)}
+
+html[data-feed-input=pointer] #reader.reader-quiet #readerSummarize[aria-expanded=false]:focus{outline:none}

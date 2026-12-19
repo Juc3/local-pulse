@@ -61,7 +61,7 @@ function list(){
 }
 $('query').oninput=list
 function feedStoryTag(x){
- return node('div',({public:'Public info',alerts:'NWS weather alert'})[x.category]||x.category,'card-kicker')
+ return node('div',({public:'Public info',alerts:'NWS weather alert',sports:'My Sports'})[x.category]||x.category,'card-kicker')
 }
 function feedStoryMeta(x){
  return node('div',x.source+' · '+stamp(x.time)+(x.expires?' · Expires '+stamp(x.expires):''),'feed-meta')
@@ -83,13 +83,36 @@ function feedStoryLayout(x,headline){
  copy.append(foot)
  return copy
 }
+let followedSportsRows=[]
+function setFollowedSports(rows){
+ if(followedSportsRows===rows||!followedSportsRows.length&&!rows.length)return
+ followedSportsRows=rows
+ if(filter==='all'&&!source)render()
+}
+function mergeFollowedSports(local,sports){
+ const titles=new Set(),urls=new Set(),merged=[]
+ const titleKey=title=>String(title||'').normalize('NFKD').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+ for(const row of [...local,...sports]){
+  const title=titleKey(row.title),url=row.url
+  if((title&&titles.has(title))||(url&&urls.has(url)))continue
+  if(title)titles.add(title)
+  if(url)urls.add(url)
+  merged.push(row)
+ }
+ return merged
+}
 function render(){
  view()
  document.dispatchEvent(new Event('pulse:feed-render'))
  let feed=$('feed');feed.replaceChildren()
- if(!has()){feed.append(node('div','Set your location to start News Scout.','status-banner'));return}
+ const showFollowed=filter==='all'&&!source
+ if(!has()){
+  if(!showFollowed||!followedSportsRows.length){feed.append(node('div','Set your location to start News Scout.','status-banner'));return}
+  feed.append(node('div','Set your location to add local headlines.','status-banner'))
+ }
  if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
- let rows=[...(alerts||[]),...items].filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
+ const local=has()?[...(alerts||[]),...items]:[]
+ let rows=(showFollowed?mergeFollowedSports(local,followedSportsRows):local).filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
  for(let x of rows.slice(0,limit)){
   let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),h=node('h3',''),a=node('button',x.title,'headline-action')
   a.type='button';a.onclick=()=>openStory(x,{fromFeed:true,trigger:a});card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(x,{fromFeed:true,trigger:a})}

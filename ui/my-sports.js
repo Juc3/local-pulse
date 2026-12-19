@@ -39,6 +39,24 @@ const mySports=(()=>{
    .finally(()=>{if(newsJob===job)newsJob=null})
   newsJob=job;return job.request
  }
+ // Keep the main Feed on the same follow list and request cache as My Sports.
+ let feedKey='',feedAttempt=0,feedJob=0
+ function syncMainFeed(){
+  const key=signature(), changed=key!==feedKey
+  if(changed){
+   feedKey=key;feedAttempt=0;feedJob++
+   setFollowedSports([])
+  }
+  if(filter!=='all'||!following.length||feedAttempt&&Date.now()-feedAttempt<120000)return
+  feedAttempt=Date.now()
+  const job=++feedJob
+  void headlines(false).then(data=>{
+   if(job===feedJob&&key===signature()&&Array.isArray(data.stories))setFollowedSports(data.stories)
+  }).catch(()=>{})
+ }
+ listeners.add(syncMainFeed)
+ document.addEventListener('pulse:feed-render',syncMainFeed)
+ document.addEventListener('DOMContentLoaded',syncMainFeed,{once:true})
  function mount(panel,active,beforeStory=()=>{}){
   const searchForm=E('form','','sports-topic-search'),input=E('input'),submit=E('button','Search')
   const searchStatus=E('p','','world-status'),results=E('div','','sports-topic-results'),follows=E('div','','sports-follows')
