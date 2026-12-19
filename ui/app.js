@@ -13,7 +13,7 @@ prefs.displayMode??='system';
 prefs.auto??=true;prefs.radius||=25;prefs.minutes||=15
 $('radius').value=prefs.radius;put('radiusValue',prefs.radius);$('auto').checked=!!prefs.auto
 const has=()=>Number.isFinite(prefs.lat)&&Number.isFinite(prefs.lon)
-const previewQuery=new URLSearchParams(location.search)
+const previewQuery=new URLSearchParams()
 const fullAppPreview=previewQuery.get('fullPreview')!=='0'
 const localToolsPreview=fullAppPreview&&previewQuery.get('localTools')!=='0'
 if(fullAppPreview){
@@ -21,7 +21,7 @@ if(fullAppPreview){
  document.addEventListener('keydown',e=>{if(e.key==='Tab'||e.key==='Enter'||e.key===' ')delete document.documentElement.dataset.feedInput},true)
 }
 
-if(fullAppPreview){document.documentElement.classList.add('full-app-preview');const version=node('span','v0.0.4 · Private test','private-build-label');document.querySelector('.brand-sub').after(version)}
+if(fullAppPreview)document.documentElement.classList.add('full-app-preview')
 const previewGps=previewQuery.get('previewArea')==='live'&&(fullAppPreview||previewQuery.get('weatherPreview')==='radar-first'||previewQuery.get('readerPreview')==='quiet'||previewQuery.get('eventsPreview')==='1')
 let previewLocationPending=previewGps,previewLocationLabel=''
 async function api(route,more={}){
@@ -60,6 +60,29 @@ function list(){
  if(!el.children.length)el.textContent='No matching sources.'
 }
 $('query').oninput=list
+function feedStoryTag(x){
+ return node('div',({public:'Public info',alerts:'NWS weather alert'})[x.category]||x.category,'card-kicker')
+}
+function feedStoryMeta(x){
+ return node('div',x.source+' · '+stamp(x.time)+(x.expires?' · Expires '+stamp(x.expires):''),'feed-meta')
+}
+function feedStoryLayout(x,headline){
+ const copy=node('div','','feed-story-copy'),top=node('div','','feed-story-head'),foot=node('div','','feed-story-footer')
+ top.append(headline)
+ if(x.image){
+  const photo=node('img','','feed-story-photo')
+  photo.loading='lazy';photo.alt='';photo.referrerPolicy='no-referrer'
+  top.classList.add('has-photo')
+  top.prepend(photo)
+  photo.onerror=()=>{photo.remove();top.classList.remove('has-photo')}
+  photo.src=x.image
+ }
+ copy.append(top)
+ if(x.body)copy.append(node('p',x.body.slice(0,440),'feed-story-summary'))
+ foot.append(feedStoryMeta(x),feedStoryTag(x))
+ copy.append(foot)
+ return copy
+}
 function render(){
  view()
  document.dispatchEvent(new Event('pulse:feed-render'))
@@ -68,22 +91,18 @@ function render(){
  if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
  let rows=[...(alerts||[]),...items].filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&x.category==='public'))&&(!source||x.source===source)).sort((a,b)=>b.time-a.time)
  for(let x of rows.slice(0,limit)){
-  let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),div=node('div',''),h=node('h3',''),a=node('button',x.title,'headline-action')
+  let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),h=node('h3',''),a=node('button',x.title,'headline-action')
   a.type='button';a.onclick=()=>openStory(x,{fromFeed:true,trigger:a});card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(x,{fromFeed:true,trigger:a})}
-  const kicker=node('div',({public:'Public info',alerts:'NWS weather alert'})[x.category]||x.category,'card-kicker')
   h.append(a)
-  if(x.image&&fullAppPreview){
-   const media=node('div','','feed-photo-block'),pic=node('img','')
-   pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer'
-   pic.onerror=()=>{media.remove();card.classList.remove('feed-card-with-photo');div.prepend(kicker)}
-   card.classList.add('feed-card-with-photo')
-   media.append(pic,kicker);div.append(media);pic.src=x.image;div.append(h)
-  }else{
+  if(fullAppPreview)card.append(feedStoryLayout(x,h))
+  else{
+   const div=node('div','')
    if(x.image){const pic=node('img','');pic.loading='lazy';pic.alt='';pic.referrerPolicy='no-referrer';pic.onerror=()=>pic.remove();pic.src=x.image;div.append(pic)}
-   div.append(kicker,h)
+   div.append(feedStoryTag(x),h)
+   if(x.body)div.append(node('p',x.body.slice(0,440)))
+   div.append(feedStoryMeta(x));card.append(div)
   }
-  if(x.body)div.append(node('p',x.body.slice(0,440)))
-  div.append(node('div',x.source+' · '+stamp(x.time)+(x.expires?' · Expires '+stamp(x.expires):''),'feed-meta'));card.append(div);feed.append(card)
+  feed.append(card)
  }
  if(rows.length>limit){let b=node('button','Show more headlines');b.id='more';b.onclick=()=>{limit+=30;render()};feed.append(b)}
  if(!rows.length)feed.append(node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Headlines unavailable.','status-banner'))

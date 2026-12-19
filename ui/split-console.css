@@ -89,7 +89,7 @@
   font-size: clamp(1.25rem, 5.85vw, 1.82rem);
 }
 .full-app-preview .compact-masthead .topbar
-:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn) {
+:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn) {
   align-self: center;
   block-size: 44px;
   min-block-size: 44px;
@@ -164,17 +164,17 @@
 }
 
 /* Match the Home-card glow; paint it within the existing 44px hit targets. */
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn) {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn) {
   position: relative;
   isolation: isolate;
   background: transparent;
   border-radius: 50%;
   -webkit-tap-highlight-color: transparent;
 }
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):active {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):active {
   background: transparent;
 }
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn)::before {
   content: "";
   position: absolute;
   z-index: -1;
@@ -190,7 +190,7 @@
   pointer-events: none;
 }
 .full-app-preview .compact-masthead .topbar
-:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+:is(#forecastBtn,.masthead-forecastBtn,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn)::before {
   box-shadow: var(--home-control-glow);
 }
 
@@ -202,21 +202,74 @@
 .full-app-preview .compact-masthead .topbar :is(#alertBtn.active,.masthead-alertBtn.active)::before {
   background: var(--accent);
 }
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):active::before {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):active::before {
   filter: brightness(1.16);
 }
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):focus-visible {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):focus-visible {
   outline: none;
 }
-.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):focus-visible::before {
+.full-app-preview .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):focus-visible::before {
   outline: 2px solid var(--onhead);
   outline-offset: 2px;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .full-app-preview body:not(.reduce) .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+  .full-app-preview body:not(.reduce) .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn)::before {
     transition: transform .14s ease-out, filter .14s ease-out;
   }
-  .full-app-preview body:not(.reduce) .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):active::before {
+  .full-app-preview body:not(.reduce) .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):active::before {
     transform: translate(-50%,-50%) scale(.91);
   }
 }
+
+/* The book keeps its place in both main and mirrored headers. */
+.full-app-preview .compact-masthead .topbar:has(:is(#readingListBtn,.masthead-readingListBtn):not([hidden])){
+ grid-template-columns:minmax(0,1fr) auto repeat(3,40px);
+}
+.full-app-preview .compact-masthead :is(#readingListBtn,.masthead-readingListBtn){
+ width:40px;min-width:40px;padding:0;border:0;background:transparent;color:var(--onhead);
+}
+.full-app-preview .compact-masthead :is(#readingListBtn,.masthead-readingListBtn)[hidden]{display:none}
+@media(max-width:385px){
+ .full-app-preview .compact-masthead .topbar:has(:is(#readingListBtn,.masthead-readingListBtn):not([hidden])) .brand-name{
+  font-size:clamp(.88rem,4.65vw,1.17rem);
+ }
+ .full-app-preview .compact-masthead .topbar:has(:is(#readingListBtn,.masthead-readingListBtn):not([hidden])) .brand-sub{
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+ }
+}
+
+#settings #settingsTitle:focus{outline:none}
+#weather #weatherTitle:focus{outline:none}
+
+/* Settings follows the same theme surfaces as the Home cards. */
+#settings .settings-stack{display:grid;gap:13px;margin:12px 0 0}
+#settings .settings-group{
+ min-width:0;padding:12px 14px;border:1px solid var(--line);border-radius:18px;
+ background:linear-gradient(145deg,color-mix(in srgb,var(--head) 11%,var(--paper)),var(--paper) 74%);
+ box-shadow:0 6px 20px color-mix(in srgb,var(--accent) var(--debug-glow-settings,2.8%),transparent)
+}
+#settings .settings-group h2{font-size:1.28rem;margin:0 0 4px;color:var(--ink)}
+#settings .settings-group h3{font-size:.93rem;margin:10px 0 7px;color:var(--muted)}
+#settings :is(.settings-row,.settings-link,#fontPicker>summary,#options>summary){
+ display:flex;align-items:center;justify-content:space-between;gap:8px;
+ min-height:50px;width:100%;padding:5px 0;color:var(--ink);border-top:1px solid var(--line)
+}
+#settings .settings-link{background:none;border-radius:0;border-inline:0;border-bottom:0;font:inherit;text-align:left}
+#settings .settings-row select{max-width:61%;width:fit-content;border-radius:10px;font:inherit}
+#settings .settings-row input[type=checkbox]{width:22px;height:22px;flex:none;margin:0 3px;accent-color:var(--accent)}
+#settings #themes{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:0}
+#settings #themes button{display:flex;align-items:center;gap:5px;min-height:46px;padding:4px 6px;border-radius:10px}
+#settings #themes .settings-swatch{flex:0 0 14px;width:14px;height:14px;padding:0;border-radius:50%;border:1px solid currentColor}
+#settings #themes span{min-width:0;padding:0;font-size:.94rem}
+#settings #themes button[aria-pressed=true]{outline:none;box-shadow:inset 0 0 0 2px var(--accent)}
+#settings #themes button:focus-visible,#settings :is(.settings-row,.settings-link,#fontPicker,#options) :focus-visible,#settings .settings-link:focus-visible{
+ outline:2px solid var(--ink);outline-offset:2px
+}
+#settings #fontPicker{margin:0}
+#settings :is(#fontPicker,#options)>summary{cursor:pointer;list-style:none}
+#settings :is(#fontPicker,#options)>summary::-webkit-details-marker{display:none}
+#settings :is(#fontPicker,#options)>summary::after{content:'+';color:var(--muted);font-size:1.2rem}
+#settings :is(#fontPicker,#options)[open]>summary::after{content:'−'}
+#settings .settings-footer{display:grid;justify-items:start;gap:6px;padding:1px 0 9px}
+#settings .settings-footer p{margin:0}
+@media(max-width:360px){#settings #themes{grid-template-columns:repeat(2,minmax(0,1fr))}}

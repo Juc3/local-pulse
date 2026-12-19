@@ -13,7 +13,7 @@
   <link rel="icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="styles.css">
   <title>Local Pulse</title>
-<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="weather-atmosphere.css"><link rel="stylesheet" href="weather-radar-first.css"><link rel="stylesheet" href="reader-preview.css"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css?v=004-report-focus"><link rel="stylesheet" href="feed-fonts.css"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css?v=004-round-press"><link rel="stylesheet" href="clean-dock.css?v=004-restaurant-group"><link rel="stylesheet" href="tilt-shine.css?v=004-fast-rim"></head>
+<link rel="stylesheet" href="leaflet.css"><link rel="stylesheet" href="signal.css"><link rel="stylesheet" href="weather-atmosphere.css"><link rel="stylesheet" href="weather-radar-first.css"><link rel="stylesheet" href="reader-preview.css"><link rel="stylesheet" href="events-preview.css"><link rel="stylesheet" href="home-recap.css"><link rel="stylesheet" href="local-tools.css?v=004-glow-35"><link rel="stylesheet" href="feed-barlow.css"><link rel="stylesheet" href="split-console.css?v=004-glow-35"><link rel="stylesheet" href="clean-dock.css?v=004-divider-sweep"><link rel="stylesheet" href="tilt-shine.css?v=004-themed-glare"></head>
 <body>
   <div id="pull" role="status"><svg width="42" height="42" viewBox="0 0 48 48" fill="none" stroke="#70f1db" stroke-width="2.5"><path d="M24 7v6M5 22v9m38-9v9M16 38v4m16-4v4"/><circle cx="24" cy="6" r="3" fill="#70f1db"/><rect x="9" y="13" width="30" height="25" rx="9" fill="#0e2031"/><path d="M17 22v5m14-5v5m-11 4h8"/></svg><span id="pullText">Scouting for new reports</span></div><div class="app-shell">
     <section class="main-masthead" id="mainMasthead" aria-label="Local Pulse header"><header class="topbar">
@@ -21,20 +21,33 @@
 
         <div><div class="brand-name">LOCAL PULSE <b>//</b></div><div class="brand-sub">YOUR COMMUNITY, IN THE KNOW</div></div>
       </div>
+      <button id="readingListBtn" type="button" hidden aria-label="Reading list" aria-haspopup="dialog" aria-controls="signalSaved"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 6c-2-2-5-2.7-9-1.5V19c4-1.2 7-.5 9 1.5 2-2 5-2.7 9-1.5V4.5c-4-1.2-7-.5-9 1.5Zm0 0v14.5"/></svg></button>
       <button class="icon-button filter" id="alertBtn" data-filter="alerts" aria-label="Weather alerts" aria-pressed="false"><svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 18h18l-2-4V9a7 7 0 0 0-14 0v5zM10 21h4"/></svg></button>
     <button id="settingsBtn" aria-label="Settings">☰</button></header>
 <div class="strip"><button id="pickArea" aria-controls="locationPanel" aria-expanded="true">Choose location</button><button id="forecastBtn" aria-haspopup="dialog" aria-controls="weather" aria-label="Weather radar and weekly forecast"><span id="weatherIcon">☁</span> Weather <span id="temperature"></span><span aria-hidden="true">›</span></button></div>
 </section>
-<dialog id="settings" class="page"><div class="line"><h1>Settings</h1><button class="done">Done</button></div>
-<p class="app-version">Version 0.0.4</p>
-<h2>Location</h2><button id="settingsArea" type="button">Change location</button>
-<h2>Appearance</h2><label class="line">Display <select id="displayMode"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
-<h2>Signal colors</h2><div id="themes"></div>
+<dialog id="settings" class="page" aria-labelledby="settingsTitle"><div class="line"><h1 id="settingsTitle" tabindex="-1" autofocus>Settings</h1><button class="done">Done</button></div>
+<div class="settings-stack">
+<section class="settings-group" aria-labelledby="settingsAreaTitle">
+<h2 id="settingsAreaTitle">Location &amp; weather</h2>
+<button id="settingsArea" class="settings-link" type="button">Change location <span aria-hidden="true">›</span></button>
+<label class="settings-row">Temperature <select id="tempUnit"><option value="F">Fahrenheit</option><option value="C">Celsius</option></select></label>
+</section>
+<section class="settings-group" aria-labelledby="settingsAppearanceTitle">
+<h2 id="settingsAppearanceTitle">Appearance</h2>
+<label class="settings-row">Display <select id="displayMode"><option value="system">Match device</option><option value="light">Light</option><option value="dark">Dark</option></select></label>
+<h3>Signal colors</h3><div id="themes" role="group" aria-label="Signal colors"></div>
+</section>
+<section class="settings-group" aria-labelledby="settingsFeedTitle">
+<h2 id="settingsFeedTitle">Feed &amp; reading</h2>
+<label class="settings-row">Headline size <select id="size"><option value="1">Standard</option><option value="1.18">Large</option><option value="1.35">Extra large</option></select></label>
+<label class="settings-row">Compact feed <input id="compact" type="checkbox" role="switch"></label>
+<label class="settings-row">Reduce motion <input id="motion" type="checkbox" role="switch"></label>
 <details id="fontPicker"><summary>Headline fonts · 10 previews</summary><p>Tap a sample to apply it. Nothing is downloaded for previews until you open this list.</p><div id="fonts"></div></details>
-<label class="line">Temperature <select id="tempUnit"><option value="F">Fahrenheit</option><option value="C">Celsius</option></select></label>
-<label class="line">Headline size <select id="size"><option value="1">Standard</option><option value="1.18">Large</option><option value="1.35">Extra large</option></select></label>
-<label class="line">Compact feed <input id="compact" type="checkbox"></label>
-<label class="line">Reduce motion <input id="motion" type="checkbox"></label><details id="options"><summary>Auto refresh &amp; sources</summary><section class="scout">
+</section>
+<section class="settings-group settings-sources" aria-labelledby="settingsSourcesTitle">
+<h2 id="settingsSourcesTitle">Sources</h2>
+<details id="options"><summary>Auto refresh &amp; sources</summary><section class="scout">
  <div class="line"><div class="line"><i id="beacon"></i><div><div class="eyebrow">IN-APP AGENT</div><h2>News scout</h2></div></div>
  <label class="line"><input type="checkbox" role="switch" id="auto">Auto refresh</label></div>
  <p id="summary" aria-live="polite">Set a location to find nearby communities, news outlets and headlines.</p>
@@ -48,9 +61,11 @@
  <details><summary id="directory">Sources found</summary><input id="query" placeholder="Search sources" aria-label="Search sources"><div id="list"></div></details>
  <details><summary>Refresh history</summary><div id="log">No scans yet.</div></details>
 </section>
-</details><button id="reset">Reset appearance</button>
-<p>Changes save on this device. Refresh runs while Local Pulse is open.</p></dialog>
-<dialog id="weather" class="page"><div class="line"><h1>Weather radar</h1><button class="done">Done</button></div><p id="weatherPlace"></p><section id="weatherCard"><b id="weatherCondition">Updating…</b><span id="weatherDetail"></span><small id="weatherUpdated"></small></section><button hidden id="radarNotice">Street map incomplete · Retry</button><div id="radar"></div><div class="line"><button id="play">Play</button><input type="range" aria-label="Radar time" id="frames" min="0" max="0"><span id="frameTime"></span></div>
+</details></section>
+<div class="settings-footer"><button id="reset">Reset appearance</button>
+<p class="app-version">Version 0.0.4 · Changes save on this device</p></div>
+</div></dialog>
+<dialog id="weather" class="page" aria-labelledby="weatherTitle"><div class="line"><h1 id="weatherTitle" tabindex="-1" autofocus>Weather radar</h1><button class="done">Done</button></div><p id="weatherPlace"></p><section id="weatherCard"><b id="weatherCondition">Updating…</b><span id="weatherDetail"></span><small id="weatherUpdated"></small></section><button hidden id="radarNotice">Street map incomplete · Retry</button><div id="radar"></div><div class="line"><button id="play">Play</button><input type="range" aria-label="Radar time" id="frames" min="0" max="0"><span id="frameTime"></span></div>
 <fieldset id="radarLayers"><legend>Map layers and playback</legend>
 <label><input type="checkbox" id="radarPrecip" checked> Precipitation</label>
 <label><input type="checkbox" id="radarRoads" checked> Street map</label>
@@ -136,12 +151,12 @@
   </div>
   <dialog id="reader" class="page" aria-labelledby="articleTitle">
   <div class="reader-top line"><span>LOCAL PULSE</span><button class="done">Back to feed</button></div>
-  <article><div id="articlePicture"></div><div class="reader-copy"><h1 id="articleTitle"></h1>
+  <article><div id="articlePicture"></div><div class="reader-copy"><h1 id="articleTitle" tabindex="-1" autofocus></h1>
   <p id="articleCredit"></p><p id="articleStatus" role="status"></p><div id="articleText"></div></div></article>
   <div class="reader-actions"><button id="reactBtn" type="button" aria-controls="reactions" aria-expanded="false">♡ React</button>
   <div id="reactions" role="group" aria-label="Story reactions" hidden></div></div>
 </dialog>
 <div id="toast" class="toast" role="status"></div>
-  <script src="leaflet.js"></script><script src="app.js"></script><script src="maps.js"></script><script src="reader.js"></script><script src="views.js"></script><script src="sticky-masthead.js"></script><script src="weather-atmosphere.js"></script><script src="weather-rf-layers.js"></script><script src="weather-radar-first.js"></script><script src="reader-preview.js"></script><script src="reader-layout-lab.js"></script><script src="home-recap.js"></script><script src="events-preview.js?v=004-restaurant-group"></script><script src="local-tools.js?v=004-report-focus"></script><script src="preview-area.js"></script>
-<script src="world-news.js"></script><script src="feed-fonts.js"></script><script src="reading-list.js"></script><script src="tilt-shine.js?v=004-default-rim"></script></body>
+  <script src="leaflet.js"></script><script src="app.js?v=004-all-feed-press"></script><script src="maps.js?v=004-weather-focus"></script><script src="reader.js?v=004-title-focus"></script><script src="views.js?v=004-settings"></script><script src="sticky-masthead.js?v=004-title-focus"></script><script src="weather-atmosphere.js"></script><script src="weather-rf-layers.js"></script><script src="weather-radar-first.js"></script><script src="reader-preview.js"></script><script src="home-recap.js"></script><script src="my-sports.js"></script><script src="events-preview.js?v=004-glow-35"></script><script src="local-tools.js?v=004-report-focus"></script>
+<script src="world-news.js?v=004-my-sports"></script><script src="reading-list.js?v=004-book-all-tabs"></script><script src="tilt-shine.js?v=004-upright-side-tilt"></script></body>
 </html>

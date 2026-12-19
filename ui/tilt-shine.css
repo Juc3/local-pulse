@@ -1,11 +1,13 @@
 /* A moving specular highlight on the face and a thin separate rim. */
 @media (prefers-reduced-motion: no-preference) {
  .full-app-preview.tilt-shine-live body:not(.reduce) {
-  --tilt-coin-shine:radial-gradient(ellipse 58% 72% at var(--tilt-shine-x,52%) var(--tilt-shine-y,28%),#fff5 0%,#fff2 33%,transparent 65%);
-  --tilt-rim-glint:radial-gradient(ellipse 65% 72% at var(--tilt-shine-x,52%) var(--tilt-shine-y,28%),#fffe 0%,#fff8 35%,transparent 77%);
+  --tilt-face-tone:color-mix(in srgb,var(--accent) 57%,#100a19);
+  --tilt-edge-tone:color-mix(in srgb,var(--accent) 78%,#100a19);
+  --tilt-coin-shine:radial-gradient(ellipse 58% 72% at var(--tilt-shine-x,52%) 28%,color-mix(in srgb,var(--tilt-face-tone) 58%,transparent) 0%,color-mix(in srgb,var(--tilt-face-tone) 26%,transparent) 33%,transparent 65%);
+  --tilt-rim-glint:radial-gradient(ellipse 65% 72% at var(--tilt-shine-x,52%) 28%,var(--tilt-edge-tone) 0%,color-mix(in srgb,var(--tilt-face-tone) 60%,transparent) 35%,transparent 77%);
  }
  .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
- :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before {
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn)::before {
   background-image:var(--tilt-coin-shine),radial-gradient(ellipse at 100% 0%,var(--control-highlight),transparent 57%),linear-gradient(150deg,var(--head),var(--control-tint));
  }
  .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
@@ -17,7 +19,7 @@
   background-image:var(--tilt-coin-shine),radial-gradient(ellipse at 100% 0%,color-mix(in srgb,var(--accent) 24%,var(--paper)),transparent 57%),linear-gradient(150deg,var(--paper),color-mix(in srgb,var(--head) 14%,var(--paper)));
  }
  .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
- :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#forecastBtn,.masthead-forecastBtn)::after {
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn,#forecastBtn,.masthead-forecastBtn)::after {
   content:"";
   position:absolute;
   pointer-events:none;
@@ -37,7 +39,7 @@
   mask-composite:exclude;
  }
  .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar
- :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn):active::after {
+ :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn,#readingListBtn,.masthead-readingListBtn):active::after {
   transform:translate(-50%,-50%) scale(.91);
  }
  .full-app-preview.tilt-shine-live body:not(.reduce) .compact-masthead .topbar :is(#forecastBtn,.masthead-forecastBtn)::after {
@@ -52,5 +54,9 @@
   background:var(--tilt-coin-shine) padding-box,
     linear-gradient(0deg,color-mix(in srgb,var(--accent) 22%,var(--paper)) 0 100%) padding-box,
     var(--tilt-rim-glint) border-box,var(--clean-dock-line) border-box;
+ }
+ .full-app-preview.tilt-shine-live body:not(.reduce) #eventsPreview .ev-filters.ev-icon-chips > button {
+  background:var(--tilt-coin-shine) padding-box,var(--ev-coin-highlight) padding-box,var(--ev-coin-face) padding-box,
+    var(--tilt-rim-glint) border-box,var(--ev-coin-edge) border-box;
  }
 }

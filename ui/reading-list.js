@@ -22,13 +22,24 @@
   if(!saved.length){savedItems.append(E('p','Nothing saved yet. Open any readable story and choose Save story.','signal-empty'));return}
   for(const story of saved){
    const row=E('article','','signal-saved-row'),copy=E('div')
-   const open=B(story.title,()=>{panel.close();openStory(story,{fromFeed:true})},'signal-story-button')
+   const open=B(story.title,()=>{closeNavigationPage(panel);openStory(story,{fromFeed:true})},'signal-story-button')
    copy.append(open,E('p',story.source||'Publisher','signal-caption'))
    const remove=B('Remove',()=>{if(!persist(saved.filter(s=>s.url!==story.url)))return;updateSaved();syncSave();(savedItems.querySelector('button')||close).focus()},'signal-secondary')
    remove.setAttribute('aria-label','Remove '+story.title);row.append(copy,remove);savedItems.append(row)
   }
  }
- function showSaved(){updateSaved();if(!panel.open)panel.showModal()}
+ function showSaved(page=null,trigger=null){
+  if(panel.open)return
+  panel.returnPage=page
+  panel.returnTrigger=trigger
+  updateSaved();panel.showModal()
+ }
+ panel.addEventListener('close',()=>{
+  const {returnPage,returnTrigger}=panel
+  panel.returnPage=panel.returnTrigger=null
+  if(returnPage?.open)returnTrigger?.focus({preventScroll:true})
+ })
+ document.addEventListener('pulse:reading-list-open',e=>showSaved(e.detail.page,e.detail.trigger))
  const readerSave=B('Save story',()=>{
   const url=savedId(selectedStory);if(!url)return
   if(onList(selectedStory)){if(!persist(saved.filter(s=>s.url!==url)))return;toast('Removed from your reading list.')}
@@ -45,10 +56,7 @@
  function syncSave(){const saved=onList(selectedStory);readerSave.hidden=!savedId(selectedStory)||!!selectedStory?.sample;readerSave.textContent=saved?'Saved · Remove':'Save story';readerSave.setAttribute('aria-pressed',String(saved))}
  document.addEventListener('pulse:story-open',e=>{selectedStory=e.detail.story;syncSave()})
 
- const quick=B('Reading list',()=>showSaved(),'signal-secondary')
- const homeEntry=E('div','','saved-home-entry');homeEntry.append(quick)
- document.querySelector('main > .section-head').before(homeEntry)
- const syncEntry=()=>{homeEntry.hidden=filter!=='all'}
- document.addEventListener('pulse:feed-render',syncEntry)
- syncEntry()
+ const quick=$('readingListBtn')
+ quick.addEventListener('click',()=>showSaved())
+ quick.hidden=false
 })()

@@ -98,7 +98,7 @@ function stopRadar(){clearTimeout(animation);animation=null;radarPlaying=false;p
 $('weather').onclose=()=>{stopRadar();radarJob++;radar?.remove();radar=null;radarLayer=null}
 $('forecastBtn').onclick=()=>{
  if(!has())return toast('Choose a location first.')
- $('weather').showModal();$('week').replaceChildren();put('outlook','Loading forecast…');put('frameTime','');put('radarStatus','Fetching radar…')
+ $('weather').showModal();$('weatherTitle').focus({preventScroll:true});$('week').replaceChildren();put('outlook','Loading forecast…');put('frameTime','');put('radarStatus','Fetching radar…')
  let m=radar=base('radar',8);m.setMaxZoom(10)
  api('week').then(({daily:d})=>{
  if(m!==radar)return

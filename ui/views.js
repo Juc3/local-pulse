@@ -1,5 +1,5 @@
 let localPulseNewsEdition='local'
-const newsHeading=()=>localPulseNewsEdition==='world'?'World News':'Local News'
+const newsHeading=()=>localPulseNewsEdition==='world'?'World News':localPulseNewsEdition==='my-sports'?'My Sports':'Local News'
 let currentF=null,areaName=prefs.city||'',areaState=prefs.state||'',lastView='',contextId=0
 const temp=f=>Number.isFinite(f)?Math.round(prefs.tempUnit==='C'?(f-32)/1.8:f)+'°'+(prefs.tempUnit||'F'):'—'
 const privateUIFont='Barlow Semi Condensed'
@@ -61,12 +61,16 @@ function theme(){
 }
 palettes.forEach(([name,h,a,p,i],j)=>{
  let b=node('button','');b.dataset.name=name;b.style.background=p;b.style.color=i
- let strip=node('div','PULSE');strip.style.cssText='color:'+(j===6?i:'white')+';background:linear-gradient(110deg,'+h+' 70%,'+a+' 70%)'
- b.append(strip,node('span',String(j+1).padStart(2,'0')+' '+name));b.onclick=()=>{prefs.theme=j;theme();save()};$('themes').append(b)
+ let strip=node('div','','settings-swatch');strip.setAttribute('aria-hidden','true');strip.style.background='linear-gradient(120deg,'+h+' 58%,'+a+' 58%)'
+ b.append(strip,node('span',name));b.onclick=()=>{prefs.theme=j;theme();save()};$('themes').append(b)
 })
 for(let id of ['tempUnit','compact','motion','size','displayMode'])$(id).onchange=e=>{prefs[id]=e.target.type==='checkbox'?e.target.checked:e.target.value;theme();save()}
 $('reset').onclick=()=>{Object.assign(prefs,{theme:0,size:1,compact:false,motion:false,displayMode:'system',headlineFont:'',fullPreviewFont:'Literata',previewUiFont:privateUIFont});theme();save()}
-$('settingsBtn').onclick=()=>$('settings').showModal()
+$('settingsBtn').onclick=()=>{
+ const settings=$('settings');if(settings.open)return
+ settings.showModal()
+ $('settingsTitle').focus({preventScroll:true})
+}
 document.querySelectorAll('.done').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 function setLocationPanel(show,focus=false){
  $('locationPanel').hidden=!show;$('pickArea').setAttribute('aria-expanded',String(show))

@@ -1,6 +1,6 @@
 const mastheadSource=$('mainMasthead')
 const mastheadMirrors=new Map()
-const mastheadSlots=['pickArea','forecastBtn','settingsBtn','alertBtn']
+const mastheadSlots=['pickArea','forecastBtn','readingListBtn','settingsBtn','alertBtn']
 function scrollMastheadOffset(offset,delta,height,atTop){
  return atTop&&delta<0?0:Math.max(0,Math.min(height,offset+delta))
 }
@@ -51,7 +51,7 @@ function compactMasthead(){
  const bars=document.createElementNS(svg.namespaceURI,'path')
  for(const [key,value] of Object.entries({viewBox:'0 0 24 24',width:'21',height:'21','aria-hidden':'true',fill:'none',stroke:'currentColor','stroke-width':'2','stroke-linecap':'round'}))svg.setAttribute(key,value)
  bars.setAttribute('d','M4 6h16M4 12h16M4 18h16');svg.append(bars);$('settingsBtn').replaceChildren(svg)
- brand.append(place);header.insertBefore(weather,$('alertBtn'));strip.remove()
+ brand.append(place);header.insertBefore(weather,$('readingListBtn')||$('alertBtn'));strip.remove()
  mastheadSource.classList.add('compact-masthead')
 }
 if(fullAppPreview)compactMasthead()
@@ -77,9 +77,15 @@ function pinInsideMainPage(page){
   const copy=masthead.querySelector('#'+id)
   controls.set(id,copy);copy.classList.add('masthead-'+id)
   for(const attr of ['id','data-filter','aria-pressed','aria-controls','aria-expanded'])copy.removeAttribute(attr)
+  if(id==='readingListBtn'){copy.hidden=false;copy.setAttribute('aria-controls','signalSaved')}
   copy.onclick=()=>{
+   if(id==='readingListBtn'){
+    if(page.id==='signalSaved')page.scrollTo({top:0,behavior:'instant'})
+    else document.dispatchEvent(new CustomEvent('pulse:reading-list-open',{detail:{page,trigger:copy}}))
+    return
+   }
    if((id==='forecastBtn'&&page.id==='weather')||(id==='settingsBtn'&&page.id==='settings')){page.scrollTo(0,0);return}
-   page.close()
+   closeNavigationPage(page)
    if(id==='pickArea'){setLocationPanel(true,true);window.scrollTo(0,0)}
    else $(id).click()
   }
@@ -90,7 +96,6 @@ function pinInsideMainPage(page){
  if(page.id==='reader'){
   const wrap=node('div','','reader-masthead-slot')
   masthead.classList.add('reader-reveal-masthead')
-  const title=$('articleTitle');title.tabIndex=-1;title.setAttribute('autofocus','')
   wrap.append(masthead);page.prepend(wrap)
  }else page.prepend(masthead)
  followScroll(page,masthead,page.id==='reader')
@@ -99,6 +104,12 @@ function pinInsideMainPage(page){
 if(fullAppPreview){
  followScroll(window,mastheadSource)
  new MutationObserver(updateMastheads).observe(mastheadSource,{childList:true,subtree:true,characterData:true})
+}
+
+function closeNavigationPage(page){
+ const underlying=page.id==='signalSaved'?page.returnPage:null
+ page.close()
+ if(underlying?.open)underlying.close()
 }
 
 // Install after Events has registered its normal navigation button. Temporary
@@ -117,7 +128,7 @@ function pinNavigationInsidePage(page){
    const b=originalButton.cloneNode(true)
    for(const attr of ['id','data-filter','aria-pressed','aria-haspopup','aria-controls'])b.removeAttribute(attr)
    b.onclick=()=>{
-    page.close()
+    closeNavigationPage(page)
     originalButton.click()
     originalButton.focus({preventScroll:true})
    }
@@ -131,7 +142,8 @@ function pinNavigationInsidePage(page){
   const height=Math.ceil(dock.getBoundingClientRect().height)
   if(height)page.style.setProperty('--app-dock-height',height+'px')
   for(const [source,b] of bindings){
-   const current=source.classList.contains('active')
+   const overEvents=page.id==='signalSaved'&&page.returnPage?.id==='eventsPreview'
+   const current=overEvents?source.id==='eventsTab':source.classList.contains('active')
    b.classList.toggle('active',current)
    if(current)b.setAttribute('aria-current','page');else b.removeAttribute('aria-current')
   }

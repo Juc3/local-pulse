@@ -322,6 +322,11 @@ export default {async fetch(req,env={}){
   const send=(v,status=200)=>Response.json(v,{status,headers:{'Cache-Control':'no-store'}})
   try{
    if(p==='/api/world-news')return send(await worldNews())
+   if(p==='/api/my-sports-news'){
+    const topics=q.getAll('topic')
+    if(topics.length>8||topics.some(t=>!cleanSportsTopic(t)))return send({error:'Invalid sports topics'},400)
+    return send(await mySportsNews(topics))
+   }
    if(p.startsWith('/api/tiles/'))return await tile(p)
    if(p==='/api/article'){
     const id=q.get('id'),url=q.get('url'),title=q.get('title')
@@ -357,6 +362,10 @@ export default {async fetch(req,env={}){
    if(p==='/api/atmosphere'){
     const params=new URLSearchParams({latitude:lat,longitude:lon,timezone:'auto',forecast_days:'2',temperature_unit:'fahrenheit',wind_speed_unit:'mph',current:'temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day',hourly:'temperature_2m,weather_code,precipitation_probability',daily:'temperature_2m_max,temperature_2m_min,sunrise,sunset'})
     return send(await cached('atmosphere'+[lat,lon],300000,()=>read('https://api.open-meteo.com/v1/forecast?'+params)))
+   }
+   if(p==='/api/restaurants-nearby'){
+    try{return send(await nearbyMappedRestaurants(lat,lon,r))}
+    catch{return send({error:'Restaurant map data unavailable'},503)}
    }
    if(p==='/api/restaurant-status'){
     const mode=placesMode(env)

@@ -63,6 +63,43 @@ const openingNotices=[{type:'opening',title:'Tropical Smoothie Café',venue:'270
  {type:'opening',title:'Walk-On’s Sports Bistreaux',venue:'Jonesboro location',market:'jonesboro',openingStatus:'recent',timing:'Opening reported October 26, 2026',source:'Jonesboro Right Now · ribbon cutting coverage',url:'https://jonesbororightnow.com/news/268862-walk-ons-sports-bistreaux-celebrates-grand-opening-of-jonesboro-restaurant/',checked:verifiedAsOf,reviewBy:'2026-12-25'}]
 function eventText(v){return String(v??'').replace(/<[^>]*>/g,'').replace(/&amp;/gi,'&').replace(/&#0*39;|&apos;|&#8217;/gi,'’').replace(/&quot;|&#0*34;/gi,'"').replace(/&nbsp;/gi,' ').replace(/\\[nN]/g,' ').replace(/\\([,;\\])/g,'$1').trim().slice(0,150)}
 function eventLink(v,host){try{const u=new URL(v);return u.protocol==='https:'&&(u.hostname===host||u.hostname==='www.'+host)?u.href:null}catch{return null}}
+// Exact matchups checked on the official venue's Ticketmaster page or
+// University of Memphis Athletics' ticket office. No price or inventory claims.
+const confirmedSportsTickets=[
+ ['jonesboro','2026-12-19','georgia southern','men','https://www.ticketmaster.com/event/1B00654FDB2E67C7'],
+ ['jonesboro','2026-12-22','southern indiana','women','https://www.ticketmaster.com/event/1B00654FDF0974EA'],
+ ['jonesboro','2026-12-22','crowley s ridge','men','https://www.ticketmaster.com/event/1B00654FDB3367D3'],
+ ['jonesboro','2026-12-30','james madison','women','https://www.ticketmaster.com/event/1B00654FDF0E74ED'],
+ ['jonesboro','2027-01-07','app state','men','https://www.ticketmaster.com/event/1B00654FDAE166A3'],
+ ['memphis','2026-12-20','fisk','women','https://gotigersgo.evenue.net/event/WB26/WBK8',eventEpoch('2026-12-20T14:00')]
+]
+function officialSportsTicketUrl(input,market){
+ try{
+  const url=new URL(input)
+  if(url.protocol!=='https:'||url.username||url.password||url.port)return null
+  if(market==='jonesboro'&&['ticketmaster.com','www.ticketmaster.com'].includes(url.hostname)){
+   const id=url.pathname.match(/\/event\/([0-9a-f]{16})\/?$/i)?.[1]
+   return id?'https://www.ticketmaster.com/event/'+id.toUpperCase():null
+  }
+  if(market==='memphis'&&url.hostname==='gotigersgo.evenue.net'&&/^\/event\/[a-z0-9_-]+\/[a-z0-9_-]+\/?$/i.test(url.pathname))return url.origin+url.pathname
+ }catch{}
+ return null
+}
+export function sportsTicketLink(e,at){
+ if(e.type!=='sports'||!Number.isFinite(e.start))return null
+ const day=eventDay(e.start)
+ if(e.hasTime?e.start<=at:day<eventDay(at))return null
+ const teams=String(e.title).toLowerCase().replace(/[’']/g,' ').replace(/[^a-z0-9]+/g,' ').trim()
+ const matchup=confirmedSportsTickets.find(([market,date,opponent,team])=>e.market===market&&date===day&&(' '+teams+' ').includes(' '+opponent+' ')&&
+  (team==='women'?/\b(?:women|womens|wbball)\b/.test(teams):/\b(?:men|mens|mbball)\b/.test(teams)))
+ if(matchup?.[5]&&matchup[5]<=at)return null
+ return officialSportsTicketUrl(e.listedTickets,e.market)||matchup?.[4]||null
+}
+function calendarTickets(fields,market){
+ const description=String(fields.DESCRIPTION||'').replace(/\\[nN]/g,'\n')
+ const label=description.match(/(?:^|\n)\s*(?:buy tickets|tickets)\s*:\s*(https:\/\/[^\s<>]+)/i)?.[1]
+ return [fields['X-TICKETS-URL'],fields['X-TICKET-URL'],label].map(value=>officialSportsTicketUrl(value,market)).find(Boolean)||null
+}
 function tourRows(data){
  if(!Array.isArray(data?.events))throw Error('Tourism feed unavailable')
  return data.events.flatMap(e=>{
@@ -91,7 +128,7 @@ function sportsIcs(raw,{host,market,city,source,link}){
   const title=eventText(f.SUMMARY),venue=eventText(f.LOCATION),start=date(f.DTSTART),end=date(f.DTEND)
   if(!title||!venue.toLowerCase().includes(city.toLowerCase())||!/\bvs\.?\s/i.test(title)||!Number.isFinite(start)||/CANCELLED/i.test(f.STATUS||'')||f.RRULE)return []
   const url=eventLink(f.URL,host)||link
-  return [{type:'sports',sport:inferEventSport({title,url,categories:eventText(f.CATEGORIES)}),title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url,price:''}]
+  return [{type:'sports',sport:inferEventSport({title,url,categories:eventText(f.CATEGORIES)}),title,venue,start,end:Number.isFinite(end)?end:null,hasTime:String(f.DTSTART).includes('T'),market,source,url,listedTickets:calendarTickets(f,market),price:''}]
  })
 }
 export async function localEvents(lat,lon,r,at=Date.now()){
@@ -122,7 +159,8 @@ export async function localEvents(lat,lon,r,at=Date.now()){
  const results=[]
  for(const e of [...passed,...openingNotices.filter(o=>use(o.market)&&o.reviewBy>=nowDay)]){
   const d=selected.get(e.market), market=eventMarkets[e.market]
-  results.push({...e,city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:'city center, straight line'})
+  const {listedTickets,...entry}=e, ticketUrl=sportsTicketLink(e,at)
+  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:'city center, straight line'})
  }
  results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
  return {events:results.slice(0,90),sources,scope:'Northeast Arkansas and Memphis partner calendars and checked listings',timeZone:eventTimeZone,verifiedAsOf,limited:sources.some(s=>s.status==='unavailable')||!sources.length}

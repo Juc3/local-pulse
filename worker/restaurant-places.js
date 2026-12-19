@@ -65,3 +65,44 @@ async function placeReviewList(env,id){
  })
  return {reviews,link:placesUrl(d.googleMapsUri,true),credits:placeCredits(d.attributions),provider:'Google Maps'}
 }
+
+// Cache a coarse neighbourhood query; calculate and sort using the app's
+// selected point, which is not passed on to the map-data provider.
+const restaurantQueries=new Map()
+const osmAttribution='https://www.openstreetmap.org/copyright'
+async function nearbyMappedRestaurants(lat,lon,requestedMiles){
+ const radius=Math.min(5,requestedMiles)
+ const gridLat=lat.toFixed(2),gridLon=lon.toFixed(2),range=Math.ceil(radius*1609.344+850)
+ const key='osm-restaurants:'+gridLat+':'+gridLon+':'+range
+ let inFlight=restaurantQueries.get(key)
+ if(!inFlight){
+  const query=`[out:json][timeout:6][maxsize:16777216];nwr["amenity"~"^(restaurant|fast_food)$"]["name"](around:${range},${gridLat},${gridLon});out center;`
+  inFlight=cached(key,1800000,async()=>{
+   const endpoint='https://overpass.openstreetmap.fr/api/interpreter?data='+enc(query)
+   const result=await read(endpoint,8500)
+   if(!Array.isArray(result?.elements)||result.remark)throw Error('Restaurant map data unavailable')
+   return result.elements
+  }).finally(()=>restaurantQueries.delete(key))
+  restaurantQueries.set(key,inFlight)
+ }
+ const elements=await inFlight
+ const clean=(value,max)=>typeof value==='string'?value.replace(/[\u0000-\u001f]/g,' ').trim().slice(0,max):''
+ const places=elements.flatMap(row=>{
+  const tags=row?.tags||{}
+  const name=clean(tags.name,120),la=row?.lat??row?.center?.lat,lo=row?.lon??row?.center?.lon
+  if(!name||!['restaurant','fast_food'].includes(tags.amenity)||!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180||tags.disused==='yes'||tags.abandoned==='yes')return []
+  const distance=miles(lat,lon,la,lo)
+  if(distance>radius)return []
+  const street=clean(tags['addr:street'],85)
+  const address=street?[clean(tags['addr:housenumber'],16),street].filter(Boolean).join(' '):''
+  const cuisine=clean(tags.cuisine,65).replaceAll('_',' ').replaceAll(';',', ')
+  const osmId=(['node','way','relation'].includes(row.type)&&Number.isSafeInteger(row.id)&&row.id>0)?row.type+'/'+row.id:''
+  return [{name,address,cuisine,kind:tags.amenity,lat:la,lon:lo,distance,osmId}]
+ }).sort((a,b)=>a.distance-b.distance||a.name.localeCompare(b.name))
+ const distinct=[]
+ for(const place of places){
+  if(distinct.some(p=>p.name.toLowerCase()===place.name.toLowerCase()&&miles(p.lat,p.lon,place.lat,place.lon)<.035))continue
+  distinct.push(place);if(distinct.length===24)break
+ }
+ return {places:distinct.map(p=>({...p,distance:Math.round(p.distance*100)/100})),miles:radius,attribution:osmAttribution}
+}

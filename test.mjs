@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import worker,{miles,parse,merge,localEvents,inferEventSport} from './dist/server/index.js'
+import worker,{miles,parse,merge,localEvents,inferEventSport,sportsTicketLink,sportsStoryMatches} from './dist/server/index.js'
 assert(miles(35,-90,36,-90)>69)
 assert(miles(35,-90,35,-90)===0)
 const rss='<rss><channel><item><title>Jonesboro Road closures &amp; detours - Radio</title><link>https://news.google.com/story</link><source url="https://example.org">Radio</source><pubDate>Fri, 18 Dec 2026 05:00:00 GMT</pubDate></item></channel></rss>'
@@ -150,9 +150,6 @@ assert.doesNotMatch(html,/Version 0\.0\.3/)
 assert.match(await (await get('/local-tools.css')).text(), /#eventsPreview \.ev-card/)
 
 const eventUi=await (await get('/events-preview.js')).text()
-assert.match(eventUi,/ratingsDesign=fullAppPreview&&previewQuery\.get\('ratingsDesign'\)==='1'/)
-assert.match(eventUi,/stars, and review counts are fictional\. No live Google data/)
-assert.match(eventUi,/!ratingsDesign&&supportsReviews/)
 
 assert.equal((await get('/ratings-demo.html')).status,403)
 assert.equal((await worker.fetch(new Request('https://local.test/api/restaurant-demo-test',{method:'POST'}))).status,403)
@@ -206,19 +203,10 @@ assert.match(mastheadCode,/mastheadSource.cloneNode/)
 assert.match(mastheadCode,/page.prepend\(masthead\)/)
 assert.match(await (await get('/local-tools.css')).text(),/position:sticky;top:0;z-index:25/)
 
-const fontCompare=await (await get('/feed-fonts.js')).text()
-for(const family of ['Public Sans','Inter','Source Sans 3','Manrope','Atkinson Hyperlegible Next'])assert(fontCompare.includes(family))
-assert.doesNotMatch(fontCompare,/localStorage|save\(/)
-for(const section of ['Feed','News','Government','Traffic','Events'])assert(fontCompare.includes("['"+section+"'"))
-assert.equal((await get('/feed-fonts.css')).status,200)
-console.log('Private font comparison and settings isolation passed')
 
-for(const family of ['Space Grotesk','IBM Plex Sans','Barlow Semi Condensed','Chivo','Saira Semi Condensed'])assert(fontCompare.includes(family))
-const angularCss=await (await get('/feed-fonts-angular.css')).text()
-for(const [,url] of angularCss.matchAll(/url\((\/fonts\/[^)]+)\)/g)){
- const response=await get(url)
- assert.equal(response.status,200)
- assert.equal(new TextDecoder().decode((await response.arrayBuffer()).slice(0,4)),'wOF2')
+for(const path of ['reader-layout-lab.js','preview-area.js','feed-fonts.js','feed-fonts.css','feed-fonts-angular.css']){
+ assert(!html.includes('src="'+path)&&!html.includes('href="'+path))
+ assert.equal((await get('/'+path)).status,404)
 }
 assert.match(await (await get('/local-tools.css')).text(),/--compact-home-height:4.3rem/)
 assert.doesNotMatch(localTools,/Daily Report Card/)
@@ -287,7 +275,6 @@ console.log('Shared header and daily report weather source passed')
 
 assert.match(mastheadCode,/followScroll\(page,masthead,page.id==='reader'\)/)
 assert.match(await (await get('/reader-preview.css')).text(),/\.reader-top\{display:none\}/)
-assert.match(await (await get('/reader-layout-lab.js')).text(),/articleCredit'\).after\(topActions\)/)
 console.log('Reader hides masthead and keeps navigation and Layout controls')
 
 const offsetCode=mastheadCode.slice(mastheadCode.indexOf('function scrollMastheadOffset'),mastheadCode.indexOf('function followScroll'))
@@ -377,32 +364,56 @@ assert.doesNotMatch(html,/night-signal\.js/)
 console.log('Selected B styling and motion are present without the B dashboard')
 
 const list004=await (await get('/reading-list.js')).text()
-assert.match(html,/<script src="reading-list\.js"><\/script>/)
+assert.match(html,/<script src="reading-list\.js(?:\?[^"]*)?"><\/script>/)
 assert.match(list004,/localPulseReadingList004/)
 assert.match(list004,/localStorage.setItem/)
 assert.match(list004,/body.trim\(\).slice\(0,240\)/)
 assert.match(await (await get('/reader.js')).text(),/pulse:story-open/)
 console.log('0.0.4 device-local reading list passed')
+
 assert.match(dockStyles,/-webkit-tap-highlight-color:transparent/)
 assert.match(dockStyles,/\[data-feed-input="pointer"\][^{}]*headline-action:focus/)
 assert.match(dockStyles,/headline-action:focus-visible/)
 assert.match(feedTouchScript,/dataset.feedInput='pointer'/)
-console.log('Article touch boxes removed while retaining keyboard focus')
-assert.match(feedTouchScript,/media.append\(pic,kicker\)/)
-assert.match(feedTouchScript,/media.remove\(\);card.classList.remove\('feed-card-with-photo'\);div.prepend\(kicker\)/)
-assert.match(feedTouchScript,/media.append\(pic,kicker\)/)
-assert.match(feedTouchScript,/media.remove\(\);card.classList.remove\('feed-card-with-photo'\);div.prepend\(kicker\)/)
-assert.match(feedTouchScript,/media.append\(pic,kicker\);div.append\(media\)/)
-assert.match(dockStyles,/\.feed-photo-block\s*\{\s*float:left/)
-assert.match(dockStyles,/first-of-type \.feed-photo-block\s*\{\s*float:none/)
-assert.doesNotMatch(dockStyles,/\.feed-card-with-photo\s*\{[^}]*display:grid/)
-assert.match(dockStyles,/feed-photo-block img/)
-console.log('Photo captions stay below images and recover if the image fails')
+assert.match(dockStyles,/h3, .signal-story-button, #reader #articleTitle\{\s*-webkit-user-select:none;user-select:none;-webkit-touch-callout:none/)
+assert(dockStyles.includes('#reader #articleTitle:focus,.publisher-open-prompt #publisherOpenTitle:focus{outline:none}'))
+assert(html.includes('<h1 id="articleTitle" tabindex="-1" autofocus>'))
+assert(feedReader.includes("document.activeElement===trigger)trigger.blur()"))
+assert(feedReader.includes("$('articleTitle').focus({preventScroll:true})"))
+assert(feedReader.includes('heading.tabIndex=-1;heading.autofocus=true'))
+console.log('Story headings resist touch selection and preserve keyboard focus on controls')
+{
+const cardCode=feedTouchScript.slice(feedTouchScript.indexOf('function feedStoryTag('),feedTouchScript.indexOf('function render(){'))
+const makeStoryNode=(tag,value='',className='')=>{
+ const classes=new Set(className.split(' ').filter(Boolean))
+ return {tag,value,classes,children:[],classList:{add:c=>classes.add(c),remove:c=>classes.delete(c)},
+  append(...els){els.forEach(el=>el.parent=this);this.children.push(...els)},
+  prepend(el){el.parent=this;this.children.unshift(el)},
+  remove(){this.parent.children=this.parent.children.filter(x=>x!==this)}}
+}
+const makeCard=readerVm.runInNewContext(cardCode+';feedStoryLayout',{node:makeStoryNode,stamp:()=> 'Dec 18, 7:52 PM'})
+const head=makeStoryNode('h3','Fixture title')
+const card=makeCard({image:'https://example.org/photo.jpg',body:'Article summary',source:'Publisher',time:1,category:'news'},head)
+const [topRow,excerpt,footer]=card.children
+const [photo,headline]=topRow.children
+assert.equal(photo.tag,'img');assert.equal(headline,head)
+assert.equal(excerpt.value,'Article summary')
+assert.equal(footer.children[0].value,'Publisher · Dec 18, 7:52 PM')
+assert.equal(footer.children[1].value,'news')
+photo.onerror()
+assert.equal(topRow.children[0],head);assert(!topRow.classes.has('has-photo'))
+const textOnly=makeCard({source:'Publisher',time:1,category:'public'},makeStoryNode('h3','No photo'))
+assert.equal(textOnly.children.length,2);assert.equal(textOnly.children[0].children.length,1)
+assert.match(dockStyles,/feed-story-head.has-photo\{\s*display:grid;grid-template-columns:/)
+assert.match(dockStyles,/feed-story-footer\{\s*display:flex;align-items:baseline;justify-content:space-between/)
+console.log('Feed cards align photo and headline, then summary and right-hand tag')
+}
 assert.match(eventUi,/chipPaths=\{/)
 assert.match(eventUi,/restaurantNav.classList.add\('ev-icon-chips','ev-secondary-chips'\)/)
 assert.match(dockStyles,/grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
 assert.match(dockStyles,/ev-icon-chips\[hidden\]/)
 console.log('Primary Events and restaurant chips share icons and preserve selection')
+
 assert.equal(inferEventSport({title:'Arkansas State women vs. Southern Indiana',url:'https://astateredwolves.com/sports/wbball/schedule/'}),'basketball')
 assert.equal(inferEventSport({title:'Memphis Baseball vs. Rice'}),'baseball')
 assert.equal(inferEventSport({title:'State vs. Valley',categories:'Volleyball'}),'volleyball')
@@ -426,7 +437,6 @@ assert(splitConsole.includes('width: 34px;\n  height: 34px;\n  border-radius: 50
 assert(splitConsole.includes('transform: translate(-50%,-50%) scale(.91)'))
 assert.match(splitConsole,/#alertBtn.active,\.masthead-alertBtn.active\)\s*\{\s*background: transparent/)
 console.log('Round press and selected states passed with keyboard focus preserved')
-
 const tiltJs=await (await get('/tilt-shine.js')).text()
 const tiltCss=await (await get('/tilt-shine.css')).text()
 assert.doesNotMatch(html,/id="tiltShine"/)
@@ -434,7 +444,7 @@ assert.match(tiltCss,/nav.filters > button.filter.active::before/)
 assert.match(tiltCss,/prefers-reduced-motion: no-preference/)
 assert.match(tiltCss,/mask-composite:exclude/)
 assert(tiltCss.includes('var(--tilt-rim-glint) border-box'))
-const runTilt=async(permission)=>{
+const runTilt=async(permission,upright=false)=>{
  const events={},documentEvents={},properties=new Map(),classes=new Set()
  let requested=0,called=0,callback,stamp=0,reduceChange
  const motion={matches:false,addEventListener:(name,fn)=>{reduceChange=fn}}
@@ -454,33 +464,56 @@ const runTilt=async(permission)=>{
  await documentEvents.click(navigationTap)
  assert.equal(requested,1)
  assert.equal(documentEvents.click,undefined)
- if(permission==='granted'){
-  events.deviceorientation({beta:40,gamma:5});step()
+ if(permission==='granted'&&upright){
+  const send=(alpha,beta,gamma=0)=>{events.deviceorientation({alpha,beta,gamma});step()}
+  send(0,86);assert.equal(properties.get('--tilt-shine-x'),'52.0%')
+  send(0,62);send(0,110);assert.equal(properties.get('--tilt-shine-x'),'52.0%')
+  send(20,88);const right=parseFloat(properties.get('--tilt-shine-x'))
+  assert(right>58,'turning an upright phone moves the glint')
+  send(20,65);send(20,112);assert.equal(parseFloat(properties.get('--tilt-shine-x')),right)
+  send(0,88);assert.equal(properties.get('--tilt-shine-x'),'52.0%')
+ }else if(permission==='granted'){
+  events.deviceorientation({beta:0,gamma:5});step()
   assert.equal(properties.get('--tilt-shine-x'),'52.0%')
-  events.deviceorientation({beta:41,gamma:6});step()
+  events.deviceorientation({beta:1,gamma:6});step()
   assert.equal(properties.get('--tilt-shine-x'),'52.0%')
-  events.deviceorientation({beta:47,gamma:18});step()
+  events.deviceorientation({beta:0,gamma:18});step()
   assert.equal(properties.get('--tilt-shine-x'),'60.4%')
   const tilt=(beta,gamma)=>{events.deviceorientation({beta,gamma});for(let i=0;i<60;i++)step()}
-  tilt(40,62)
+  tilt(0,62)
   assert.equal(properties.get('--tilt-shine-x'),'84.0%')
-  tilt(40,89)
-  tilt(140,-89)
+  tilt(0,89)
+  tilt(180,-89)
   assert.equal(properties.get('--tilt-shine-x'),'84.0%','hold through equivalent Euler branch')
-  tilt(100,-12)
+  tilt(0,-12)
   assert.equal(properties.get('--tilt-shine-x'),'84.0%','ignore a discontinuous sensor sample')
   context.document.hidden=true;documentEvents.visibilitychange()
   context.document.hidden=false;documentEvents.visibilitychange()
   assert.equal(properties.get('--tilt-shine-x'),'84.0%','hold when resuming visibility')
-  tilt(40,60);tilt(40,20)
-  assert.equal(properties.get('--tilt-shine-x'),'62.0%','release only on tilting back')
-
+  tilt(0,85)
+  assert.equal(properties.get('--tilt-shine-x'),'80.8%','small reverse moves away from the rim immediately')
+  tilt(0,60);tilt(0,20)
+  assert.equal(properties.get('--tilt-shine-x'),'32.8%','no accumulated travel beyond the rim')
+  const held=properties.get('--tilt-shine-x')
+  tilt(0,-70);tilt(0,-71);tilt(0,-70)
+  assert.equal(properties.get('--tilt-shine-x'),held,'recalibration keeps the glint in place')
+  tilt(0,-20);tilt(0,-12)
+  assert(parseFloat(properties.get('--tilt-shine-x'))>parseFloat(held),'glint responds again after a sustained sensor jump')
+  const xBeforeVertical=properties.get('--tilt-shine-x')
+  // Physically rotate around screen x while preserving the horizontal
+  // gravity component. The equivalent Euler gamma changes despite no roll.
+  for(const beta of [22,48,70,-28]){
+   const gamma=Math.asin(Math.sin(-12*Math.PI/180)/Math.cos(beta*Math.PI/180))*180/Math.PI
+   tilt(beta,gamma)
+  }
+  assert.equal(properties.get('--tilt-shine-x'),xBeforeVertical)
+  assert(!properties.has('--tilt-shine-y'))
   assert(classes.has('tilt-shine-live'))
   motion.matches=true;reduceChange()
   assert.equal(events.deviceorientation,undefined);assert(!classes.has('tilt-shine-live'))
  }else{assert.equal(called,0);assert(classes.has('tilt-shine-live'))}
 }
-await runTilt('granted');await runTilt('denied')
+await runTilt('granted');await runTilt('granted',true);await runTilt('denied')
 console.log('Default glint follows permitted tilt; denial and Reduce Motion work')
 
 const dailyFocusJs=await (await get('/local-tools.js')).text()
@@ -490,3 +523,172 @@ assert(dailyFocusJs.includes('if(!dialog.open){dialog.showModal();title.focus({p
 assert(dailyFocusCss.includes('#dailyTools #dailyToolTitle:focus{outline:none}'))
 assert(dailyFocusCss.includes('#dailyTools :focus-visible{outline:2px solid'))
 console.log('Daily Report opens focused on its heading, with keyboard focus rings preserved')
+
+assert(html.indexOf('id="readingListBtn"')<html.indexOf('id="alertBtn"'))
+assert(mastheadCode.includes("header.insertBefore(weather,$('readingListBtn')||$('alertBtn'))"))
+assert(mastheadCode.includes("'pickArea','forecastBtn','readingListBtn','settingsBtn','alertBtn'"))
+assert(mastheadCode.includes("new CustomEvent('pulse:reading-list-open',{detail:{page,trigger:copy}})"))
+assert(mastheadCode.includes('if(underlying?.open)underlying.close()'))
+assert(list004.includes('if(returnPage?.open)returnTrigger?.focus({preventScroll:true})'))
+assert(list004.includes("quick.addEventListener('click',()=>showSaved())"))
+assert(list004.includes('quick.hidden=false'))
+assert(splitConsole.includes('grid-template-columns:minmax(0,1fr) auto repeat(3,40px)'))
+assert(tiltCss.includes('#readingListBtn'))
+console.log('All tabs share the Reading List book between Weather and Alerts')
+
+const settingsFocusScript=await (await get('/views.js')).text()
+assert(html.includes('aria-labelledby="settingsTitle"'))
+assert(html.includes('<h1 id="settingsTitle" tabindex="-1" autofocus>Settings</h1>'))
+assert.match(settingsFocusScript,/settings.showModal\(\)\s*\$\('settingsTitle'\)\.focus\(\{preventScroll:true\}\)/)
+assert(splitConsole.includes('#settings #settingsTitle:focus{outline:none}'))
+console.log('Settings opens on its heading instead of highlighting My Location')
+
+const weatherFocusScript=await (await get('/maps.js')).text()
+assert(html.includes('id="weather" class="page" aria-labelledby="weatherTitle"'))
+assert(html.includes('<h1 id="weatherTitle" tabindex="-1" autofocus>Weather radar</h1>'))
+assert(weatherFocusScript.includes("$('weather').showModal();$('weatherTitle').focus({preventScroll:true})"))
+assert(splitConsole.includes('#weather #weatherTitle:focus{outline:none}'))
+console.log('Weather opens on its heading without highlighting a header control')
+for(const id of ['settingsAreaTitle','settingsAppearanceTitle','settingsFeedTitle','settingsSourcesTitle']){
+ assert(html.includes('aria-labelledby="'+id+'"'))
+}
+for(const id of ['themes','fontPicker','settingsArea','displayMode','tempUnit','size','compact','motion','options','reset']){
+ assert.equal(html.split('id="'+id+'"').length,2)
+}
+assert(splitConsole.includes('#settings .settings-group{'))
+assert(settingsFocusScript.includes("'settings-swatch'"))
+console.log('Settings uses themed groups and retains existing controls')
+
+assert(dockStyles.includes('--ev-coin-base:var(--head)'))
+assert.match(dockStyles,/button\[aria-pressed=true\]\s*\{\s*--ev-coin-base:var\(--accent\)/)
+assert(tiltCss.includes('#eventsPreview .ev-filters.ev-icon-chips > button'))
+assert(tiltCss.includes('var(--tilt-rim-glint) border-box,var(--ev-coin-edge) border-box'))
+assert(tiltJs.includes('#eventsPreview .ev-icon-chips > button'))
+console.log('Both Events filter rows share the header gradient and tilt rim')
+
+assert.match(eventUi,/const listingIcons=\{\s+community:.*\s+music:/)
+assert(eventUi.includes('tag.prepend(chipIcon(e.type,listingIcons[e.type]))'))
+assert(eventUi.includes('tag.prepend(restaurantMark(e.title))'))
+assert(eventUi.includes("image.onload=()=>{image.hidden=false;fallback.remove()}"))
+assert(eventUi.includes('image.onerror=()=>image.remove()'))
+assert(eventUi.includes("image.referrerPolicy='no-referrer'"))
+assert(eventUi.includes("'tropical smoothie cafe'")&&eventUi.includes("'walk on s sports bistreaux'"))
+console.log('Event category icons and verified-brand restaurant logo fallbacks passed')
+
+const sportsFixtureNow=Date.parse('2026-12-19T00:00:00Z')
+const ticketCities=[
+ ['Jonesboro',35.8423,-90.7043,/georgia southern/i,'1B00654FDB2E67C7','local'],
+ ['Paragould',36.0584,-90.4973,/crowley/i,'1B00654FDB3367D3','drive'],
+ ['Memphis',35.1495,-90.0490,/fisk/i,'WBK8','local']
+]
+for(const [label,lat,lon,title,ticketId,zone] of ticketCities){
+ const data=await localEvents(lat,lon,15,sportsFixtureNow)
+ const row=data.events.find(e=>title.test(e.title)&&e.type==='sports')
+ assert(row?.ticketUrl?.endsWith('/'+ticketId),label+' has the matching ticket link')
+ assert.equal(row?.zone,zone,label+' coverage zone')
+ assert(data.events.filter(e=>e.type!=='sports').every(e=>!e.ticketUrl))
+}
+const noTicketCity=await localEvents(39.7392,-104.9903,15,sportsFixtureNow)
+assert.equal(noTicketCity.events.length,0)
+assert.equal(sportsTicketLink({type:'result',start:sportsFixtureNow+10000,market:'jonesboro',listedTickets:'https://www.ticketmaster.com/event/1B00654FDB2E67C7'},sportsFixtureNow),null)
+assert.equal(sportsTicketLink({type:'sports',start:sportsFixtureNow-1000,hasTime:true,market:'jonesboro',listedTickets:'https://www.ticketmaster.com/event/1B00654FDB2E67C7'},sportsFixtureNow),null)
+assert.equal(sportsTicketLink({type:'sports',start:sportsFixtureNow+10000,hasTime:true,market:'jonesboro',listedTickets:'https://lookalike.example/event/1B00654FDB2E67C7'},sportsFixtureNow),null)
+assert(eventUi.includes("if(e.type==='sports'&&e.ticketUrl)"))
+console.log('Horizontal glint and location ticket coverage passed: Jonesboro, Paragould, Memphis, Denver')
+
+assert(eventUi.includes("['nearest','Restaurants Near Me']"))
+assert.doesNotMatch(eventUi,/Top rated|ratingsDesign|restaurant-reviews/)
+const beforeNearbyFetch=global.fetch
+let osmMode='data',osmRequests=0
+global.fetch=async url=>{
+ if(!String(url).startsWith('https://overpass.openstreetmap.fr/'))return beforeNearbyFetch(url)
+ osmRequests++
+ assert(!String(url).includes('35.8423'),'exact user coordinate not forwarded')
+ if(osmMode==='error')return new Response('',{status:503})
+ return Response.json({elements:osmMode==='empty'?[]:[
+  {type:'node',id:10,lat:35.852,lon:-90.705,tags:{name:'Further cafe',amenity:'restaurant'}},
+  {type:'way',id:11,center:{lat:35.843,lon:-90.703},tags:{name:'Closer place',amenity:'restaurant','addr:street':'Main Street','addr:housenumber':'10',website:'https://restaurant.example/order','delivery:website':'https://www.doordash.com/store/fixture'}},
+  {type:'node',id:12,lat:35.84301,lon:-90.703,tags:{name:'Closer place',amenity:'restaurant'}},
+  {type:'node',id:13,lat:36.30,lon:-90.705,tags:{name:'Outside radius',amenity:'restaurant'}},
+  {type:'node',id:14,lat:35.84,lon:-90.705,tags:{name:'Not a restaurant',amenity:'library'}}
+ ]})
+}
+const nearRequest=(lat,lon)=>get('/api/restaurants-nearby?lat='+lat+'&lon='+lon+'&radius=10')
+let mapped=await (await nearRequest(35.8423,-90.7043)).json()
+assert.deepEqual(mapped.places.map(x=>x.name),['Closer place','Further cafe'])
+assert.equal(mapped.places[0].address,'10 Main Street')
+assert(mapped.places.every(place=>!Object.hasOwn(place,'deliveryOptions')))
+assert.equal(mapped.miles,5)
+assert.equal(mapped.attribution,'https://www.openstreetmap.org/copyright')
+await nearRequest(35.8429,-90.7046);assert.equal(osmRequests,1)
+osmMode='empty';mapped=await (await nearRequest(35.1495,-90.0490)).json()
+assert.deepEqual(mapped.places,[])
+osmMode='error';assert.equal((await nearRequest(39.7392,-104.9903)).status,503)
+global.fetch=beforeNearbyFetch
+console.log('Nearby restaurant distance ordering, privacy, cache, empty and failure states passed')
+
+assert.doesNotMatch(eventUi,/Delivery Options|ev-delivery|deliveryOptions/)
+console.log('Restaurant cards no longer offer delivery or external ordering')
+
+const restoreSportsFetch=global.fetch
+const newest=new Date().toUTCString()
+const fakeSportsNews=(title,slug)=>'<item><title>'+title+'</title><link>https://publisher.example/'+slug+'</link><pubDate>'+newest+'</pubDate><source>Fixture Sports</source></item>'
+global.fetch=async url=>{
+ const u=new URL(url)
+ if(u.hostname!=='news.google.com')return restoreSportsFetch(url)
+ const q=u.searchParams.get('q')
+ const rows=q.includes('Grizzlies')?[
+  fakeSportsNews('Memphis Grizzlies preview','memphis'),
+  fakeSportsNews('NBA: Memphis Grizzlies preview','shared'),
+  fakeSportsNews('Grizzly bears spotted in Montana','unrelated')
+ ]:[fakeSportsNews('NBA: Memphis Grizzlies preview','shared'),fakeSportsNews('NBA schedules announced','nba')]
+ return new Response('<rss><channel>'+rows.join('')+'</channel></rss>')
+}
+const personal=await (await get('/api/my-sports-news?topic=Memphis%20Grizzlies&topic=NBA')).json()
+assert.equal(personal.stories.length,3)
+assert(personal.stories.some(s=>s.topics.includes('NBA')&&s.topics.includes('Memphis Grizzlies')))
+assert(!personal.stories.some(s=>s.url.endsWith('/unrelated')))
+assert.equal((await get('/api/my-sports-news?topic=site%3Aexample.org')).status,400)
+assert(!sportsStoryMatches('A woman training at the gym',['NBA']))
+assert(sportsStoryMatches('WNBA teams, NBA schedules',['NBA']))
+global.fetch=restoreSportsFetch
+assert(eventUi.includes("localSports=button('Local Sports'),mineSports=button('My Sports')"))
+assert(html.includes('<script src="my-sports.js"></script>'))
+const mySportsUI=await (await get('/my-sports.js')).text()
+assert(mySportsUI.includes('localStorage.setItem(store,JSON.stringify(following))'))
+assert(mySportsUI.includes('Follow this exact phrase as a custom sports topic'))
+assert((await get('/sports-topics.json')).ok)
+console.log('My Sports follows: exact headline matching, per-topic attribution and deduplication passed')
+
+assert(tiltCss.includes('var(--accent) 57%'))
+assert(tiltCss.includes('var(--accent) 78%'))
+assert.doesNotMatch(tiltCss,/#fff[258e]/i)
+console.log('Glare face and rim use darker shades of the active theme')
+
+assert(!feedTouchScript.includes("feed-edge-press"))
+assert(dockStyles.includes(':is(#feed,#worldNews) .feed-card:has(.headline-action):active::before'))
+assert(dockStyles.includes('box-shadow:0 0 0 100vmax var(--feed-edge-ink)'))
+assert(dockStyles.includes('clip-path:inset(0 -100vmax)'))
+assert(dockStyles.includes('pointer-events:none'))
+console.log('Tap highlight bleeds to both edges across all article feeds without changing card layout')
+
+assert(eventUi.includes("directions(x.lat+','+x.lon,x.name,true)"))
+assert(eventUi.includes("options.classList.add('ev-side-panel')"))
+assert(dockStyles.includes('body:not(.reduce) #eventsPreview .ev-side-panel:not([hidden])'))
+assert.match(dockStyles,/navigation-open-right [^;]+/)
+assert(eventUi.includes("if(e.key!=='Escape'||options.hidden)return"))
+console.log('Restaurant directions still open right and restore focus on Escape')
+
+
+assert.doesNotMatch(eventUi,/Glow preview|Events layout values/)
+const glowStyles=await (await get('/local-tools.css')).text()
+assert(glowStyles.includes('var(--debug-glow-accent,10.15%)'))
+assert(glowStyles.includes('var(--debug-glow-depth,7%)'))
+assert(splitConsole.includes('var(--debug-glow-settings,2.8%)'))
+console.log('Public shared glow is 35% with the debug editor omitted')
+
+assert.match(dockStyles,/:is\(#feed,#worldNews\) \.feed-card:has\(\.headline-action\):active::after\{[^}]+height:1px[^}]+pointer-events:none/)
+assert.match(dockStyles,/@media \(prefers-reduced-motion: no-preference\)\{\s*\.full-app-preview body:not\(\.reduce\)[^{}]+::after\{\s*animation:edge-feed-divider/)
+assert.match(dockStyles,/@keyframes edge-feed-divider\{\s*from\{clip-path:inset\(0\)/)
+assert(dockStyles.includes('clip-path:inset(0 calc((100% - 100vw) / 2))'))
+console.log('Story dividers sweep out from their existing width without changing layout or delaying navigation')

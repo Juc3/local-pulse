@@ -1,26 +1,31 @@
 ;(()=>{
  if(!fullAppPreview)return
  const mk=(tag,text='',cls='')=>node(tag,text,cls)
- const nav=mk('div','','news-modes'), local=mk('button','Local'),world=mk('button','World'),panel=mk('section','','world-news')
+ const nav=mk('div','','news-modes'), local=mk('button','Local'),world=mk('button','World'),sports=mk('button','My Sports'),panel=mk('section','','world-news'),sportsPanel=mk('section','','my-sports-panel')
  nav.setAttribute('role','group');nav.setAttribute('aria-label','News edition')
  panel.id='worldNews';panel.setAttribute('aria-label','World news')
  const hd=mk('div','','world-head'), title=mk('h3','World headlines'), intro=mk('p','Top stories from international newsrooms. Related coverage is grouped.')
  const status=mk('p','','world-status'),list=mk('div','','world-list'),foot=mk('details','','world-sources'),refresh=mk('button','Refresh headlines')
  status.setAttribute('role','status');refresh.type='button'
  hd.append(title,refresh);panel.append(hd,intro,status,list,foot)
- for(const b of [local,world])b.type='button'
+ for(const b of [local,world,sports])b.type='button'
+ sportsPanel.id='mySportsNews';sportsPanel.setAttribute('aria-label','Followed sports news');sportsPanel.hidden=true;sports.setAttribute('aria-controls',sportsPanel.id)
  world.setAttribute('aria-controls',panel.id);local.setAttribute('aria-controls','feed')
- nav.append(local,world)
- const feed=$('feed');feed.before(nav,panel)
+ nav.append(local,world,sports)
+ const feed=$('feed');feed.before(nav,panel,sportsPanel)
+ const syncMySports=mySports.mount(sportsPanel,()=>!sportsPanel.hidden)
  let loaded=0,pending=false,cache
  local.onclick=()=>{localPulseNewsEdition='local';sync()}
  world.onclick=()=>{localPulseNewsEdition='world';sync()}
+ sports.onclick=()=>{localPulseNewsEdition='my-sports';sync()}
  refresh.onclick=()=>load(true)
  function sync(){
   const inNews=filter==='news', edition=localPulseNewsEdition
   if(inNews)put('feedTitle',newsHeading())
-  nav.hidden=!inNews;panel.hidden=!inNews||edition!=='world';feed.hidden=inNews&&edition==='world'
+  nav.hidden=!inNews;panel.hidden=!inNews||edition!=='world';sportsPanel.hidden=!inNews||edition!=='my-sports';feed.hidden=inNews&&edition!=='local'
   local.setAttribute('aria-pressed',String(edition==='local'));world.setAttribute('aria-pressed',String(edition==='world'))
+  sports.setAttribute('aria-pressed',String(edition==='my-sports'))
+  if(!sportsPanel.hidden)syncMySports()
   if(!panel.hidden)void load()
  }
  function present(data){

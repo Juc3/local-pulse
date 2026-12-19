@@ -74,7 +74,8 @@ function confirmPublisherStory(story,destination){
   const dialog=node('dialog','','publisher-open-prompt'),heading=node('h2','Open the publisher’s website?'),description=node('p','','publisher-open-description'),actions=node('div','','publisher-open-actions')
   const cancel=node('button','Cancel'),open=node('a','Open website')
   heading.id='publisherOpenTitle';description.id='publisherOpenDescription';dialog.setAttribute('aria-labelledby',heading.id);dialog.setAttribute('aria-describedby',description.id)
-  cancel.type='button';cancel.autofocus=true;cancel.onclick=()=>dialog.close()
+  heading.tabIndex=-1;heading.autofocus=true
+  cancel.type='button';cancel.onclick=()=>dialog.close()
   open.target='_blank';open.rel='noopener noreferrer';open.referrerPolicy='no-referrer'
   open.addEventListener('click',()=>dialog.close())
   actions.append(cancel,open);dialog.append(heading,description,actions);document.body.append(dialog)
@@ -92,6 +93,7 @@ async function loadPublisherArticle(query,signal){
  return res.json()
 }
 async function openStory(story,{fromFeed=false,trigger=null}={}){
+ if(fromFeed&&document.documentElement.dataset.feedInput==='pointer'&&document.activeElement===trigger)trigger.blur()
  const run=++articleRun
  readerRequest?.abort();readerRequest=new AbortController()
  const controller=readerRequest
@@ -127,7 +129,7 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  showReactions(false);reactionStates()
  articleStatus(hasSource?'Loading publisher text…':story.body?'':'Only the headline was available from this source.',!story.body)
  document.dispatchEvent(new CustomEvent('pulse:story-open',{detail:{story}}))
- if(!$('reader').open)$('reader').showModal()
+ if(!$('reader').open){$('reader').showModal();$('articleTitle').focus({preventScroll:true})}
  $('reader').scrollTop=0
  if(!hasSource)return
  const timeout=prepared?null:setTimeout(()=>controller.abort(),story.body?6900:9500)
