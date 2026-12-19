@@ -1,12 +1,12 @@
 {
-  "name": "Local Pulse",
-  "short_name": "Local Pulse",
+  "name": "Local Pulse B \u00b7 Night Signal",
+  "short_name": "Local Pulse B",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "portrait",
-  "background_color": "#0b1220",
-  "theme_color": "#101827",
+  "background_color": "#081322",
+  "theme_color": "#0b293b",
   "description": "Your local information dashboard.",
   "icons": [
     {

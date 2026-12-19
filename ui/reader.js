@@ -100,6 +100,7 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  $('articlePicture').replaceChildren();articlePicture(story.image);articleText(story.body)
  showReactions(false);reactionStates()
  articleStatus(hasSource?'Loading publisher text…':story.body?'':'Only the headline was available from this source.',!story.body)
+ document.dispatchEvent(new CustomEvent('pulse:story-open',{detail:{story}}))
  if(!$('reader').open)$('reader').showModal()
  $('reader').scrollTop=0
  if(!hasSource)return

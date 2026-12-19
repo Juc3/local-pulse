@@ -1,6 +1,6 @@
-# Local Pulse 0.0.3
+# Local Pulse 0.0.3 B
 
-Original 0.0.3, before the experimental redesign.
+Night Signal experiment: outlook, local calendar and device-local Reading list.
 
 Run npm test, then npm run dev (Node.js 22+). GitHub hosts source, not the live app. This snapshot omits private deployment IDs, owner-only demo access and any secrets.
 
@@ -11,3 +11,7 @@ The local copy uses Census TIGER/Line 2025 roads for Craighead County and simpli
 
 ## v0.0.3 private test
 Use `?fullPreview=1&previewArea=live&localTools=1`. Your Daily Report opens from Home; Before You Leave opens from Traffic. Before You Leave checks city-level weather, alerts, and reported closures for a saved destination, with route navigation handed off to a maps app. Your Daily Report checks the forecast, NWS alerts, road reports, headlines and local event listings when opened. The report excludes out-of-radius events. Destination and follow settings are browser-local. The additional Home tools are enabled in this private test link.
+
+### Experimental 0.0.3 B: Night Signal
+
+This is a private fork of the original Local Pulse 0.0.3. The original deployment is independent. Night Signal adds a local weather dashboard, a 12-hour Open-Meteo outlook, a live upcoming-events card, and a device-only Reading list. It stores story links and short feed excerpts, not full offline articles. No source API keys, saved device data, or external account connections are copied into the new deployment. Restaurant ratings require separate configuration and are not enabled here.

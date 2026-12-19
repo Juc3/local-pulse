@@ -1,5 +1,5 @@
 # Changelog
 
-## 0.0.3
+## 0.0.3 B
 
-Original 0.0.3, before the experimental redesign.
+Night Signal experiment: outlook, local calendar and device-local Reading list.

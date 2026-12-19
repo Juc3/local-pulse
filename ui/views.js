@@ -2,7 +2,7 @@ let localPulseNewsEdition='local'
 const newsHeading=()=>localPulseNewsEdition==='world'?'World News':'Local News'
 let currentF=null,areaName=prefs.city||'',areaState=prefs.state||'',lastView='',contextId=0
 const temp=f=>Number.isFinite(f)?Math.round(prefs.tempUnit==='C'?(f-32)/1.8:f)+'°'+(prefs.tempUnit||'F'):'—'
-const privateUIFont='Barlow Semi Condensed'
+const privateUIFont='Manrope'
 const fonts=['Inter','Manrope','Public Sans','Source Sans 3','Atkinson Hyperlegible Next','DM Sans','Work Sans','Lora','Literata','Newsreader']
 let fontStyle, systemDark=matchMedia('(prefers-color-scheme: dark)')
 function ensureFonts(){
@@ -12,7 +12,7 @@ function ensureFonts(){
 function makeFontPreviews(){
  if($('fonts').children.length)return
  ensureFonts()
- for(let name of fullAppPreview?[privateUIFont,...fonts]:fonts){
+ for(let name of fonts){
   const b=node('button','','font-option');b.type='button';b.dataset.font=name
   const sample=node('span','Your city, in focus','font-sample');sample.style.fontFamily='"'+name+'", system-ui'
   b.append(node('small',name),sample)
@@ -28,7 +28,7 @@ if(fullAppPreview){
 $('fontPicker').ontoggle=()=>{if($('fontPicker').open)makeFontPreviews()}
 systemDark.addEventListener?.('change',()=>{if(prefs.displayMode==='system')theme()})
 const palettes=[
-['Cobalt','#1227d8','#ff891c','#ffffff','#0a1022'],
+['Night Signal','#0b293b','#7cf0d9','#081322','#eff9ff'],
 ['Carbon','#111416','#cbff13','#181b1e','#fafafa'],
 ['Tide','#004b56','#58ffcf','#f4fffa','#092d32'],
 ['Racing','#c80d16','#fff3df','#fff9ef','#1b1111'],
@@ -41,11 +41,11 @@ const palettes=[
 function theme(){
  let [name,head,accent,paper,ink]=palettes[prefs.theme]||palettes[0]
  const dark=prefs.displayMode==='dark'||prefs.displayMode==='system'&&systemDark.matches
- const naturalDark=[1,4,5,9].includes(Number(prefs.theme))
+ const naturalDark=[0,1,4,5,9].includes(Number(prefs.theme))
  if(dark&&!naturalDark){paper='#101725';ink='#f2f5fb'}
  if(!dark&&naturalDark){paper='#f7f9fd';ink='#151b29'}
  const selectedFont=fullAppPreview?(prefs.previewUiFont||privateUIFont):prefs.headlineFont
- const font=selectedFont===privateUIFont?'"Barlow Semi Condensed", system-ui, sans-serif':selectedFont==='Literata'?'"Quiet Literata", Georgia, serif':fonts.includes(selectedFont)?'"'+selectedFont+'", system-ui':'system-ui, sans-serif'
+ const font=selectedFont===privateUIFont?'"Manrope", system-ui, sans-serif':selectedFont==='Literata'?'"Quiet Literata", Georgia, serif':fonts.includes(selectedFont)?'"'+selectedFont+'", system-ui':'system-ui, sans-serif'
  for(let [k,v] of Object.entries({head,accent,paper,ink,onhead:name==='Arctic'?'#081e45':'#fff',onaccent:name==='Arctic'?'white':'#090e1a',size:prefs.size||1,space:prefs.compact?'11px':'21px','headline-font':font}))document.documentElement.style.setProperty('--'+k,v)
  document.documentElement.dataset.mode=dark?'dark':'light'
  if(fonts.includes(selectedFont)&&selectedFont!=='Literata')ensureFonts()
@@ -65,7 +65,7 @@ palettes.forEach(([name,h,a,p,i],j)=>{
  b.append(strip,node('span',String(j+1).padStart(2,'0')+' '+name));b.onclick=()=>{prefs.theme=j;theme();save()};$('themes').append(b)
 })
 for(let id of ['tempUnit','compact','motion','size','displayMode'])$(id).onchange=e=>{prefs[id]=e.target.type==='checkbox'?e.target.checked:e.target.value;theme();save()}
-$('reset').onclick=()=>{Object.assign(prefs,{theme:0,size:1,compact:false,motion:false,displayMode:'system',headlineFont:'',fullPreviewFont:'Literata',previewUiFont:privateUIFont});theme();save()}
+$('reset').onclick=()=>{Object.assign(prefs,{theme:0,size:1,compact:false,motion:false,displayMode:'dark',headlineFont:'',fullPreviewFont:'Literata',previewUiFont:privateUIFont});theme();save()}
 $('settingsBtn').onclick=()=>$('settings').showModal()
 document.querySelectorAll('.done').forEach(b=>b.onclick=()=>b.closest('dialog').close())
 function setLocationPanel(show,focus=false){

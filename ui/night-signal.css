@@ -1,0 +1,172 @@
+@font-face{font-family:"Signal Editorial";src:url("/fonts/newsreader.woff2") format("woff2");font-weight:400 700;font-display:swap}
+.night-signal{
+ --b-editorial:"Signal Editorial",Georgia,serif;
+ --b-panel:color-mix(in srgb,var(--paper) 87%,var(--head));
+ --b-raised:color-mix(in srgb,var(--paper) 76%,var(--head));
+ --b-line:color-mix(in srgb,var(--ink) 19%,var(--paper));
+ --b-dim:color-mix(in srgb,var(--ink) 74%,var(--paper));
+ --b-shine:color-mix(in srgb,var(--accent) 24%,transparent);
+ --b-warm:color-mix(in srgb,#ffbc7b 84%,var(--ink));
+}
+.night-signal :is(body,.app-shell){
+ background:radial-gradient(ellipse at 50% 0%,color-mix(in srgb,var(--head) 34%,var(--paper)),var(--paper) 38rem);
+}
+.night-signal .app-shell{max-width:820px}
+.night-signal main{width:100%;max-width:820px;padding-inline:clamp(12px,4vw,30px);box-sizing:border-box}
+.night-signal :is(button,a,input,summary):focus-visible{outline-offset:3px}
+.night-signal .compact-masthead .topbar{
+ background:color-mix(in srgb,var(--paper) 74%,var(--head));color:var(--ink);
+ border-bottom:1px solid var(--b-line);padding-inline:max(.8rem,env(safe-area-inset-left)) max(.8rem,env(safe-area-inset-right));
+ backdrop-filter:blur(15px);
+}
+.night-signal .compact-masthead .topbar::before{background:color-mix(in srgb,var(--accent) 14%,var(--b-raised))}
+.night-signal .compact-masthead .topbar::after{background:var(--b-line)}
+.night-signal .compact-masthead .topbar :is(.brand-name,#pickArea,.masthead-pickArea,#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn){color:var(--ink)}
+.night-signal .compact-masthead .brand-name{font-family:"Manrope",system-ui,sans-serif;font-style:normal;font-size:clamp(1rem,5vw,1.5rem);letter-spacing:-.04em;font-weight:780}
+.night-signal .compact-masthead .brand-name b{color:var(--accent);font-style:normal;margin-left:.12em}
+.night-signal .compact-masthead .topbar :is(#alertBtn,.masthead-alertBtn,#settingsBtn,.masthead-settingsBtn)::before{background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.night-signal .compact-masthead .topbar #alertBtn.active{color:var(--onaccent)}
+/* Shell, reading and section use separate type scales. */
+.night-signal :is(.signal-front,.signal-feed-heading,.signal-saved){color:var(--ink)}
+.night-signal :is(.signal-front,.signal-feed-heading)[hidden]{display:none}
+.signal-front{display:grid;gap:.8rem;margin:.8rem 0 1.15rem}
+.signal-hero,.signal-horizon,.signal-next,.signal-saved-row{
+ position:relative;min-width:0;border:1px solid var(--b-line);background:var(--b-panel);
+ box-shadow:0 18px 44px -32px #0009,inset 0 1px 0 color-mix(in srgb,var(--ink) 8%,transparent);
+}
+.signal-hero{
+ overflow:hidden;isolation:isolate;display:grid;align-content:end;min-height:clamp(16.5rem,49vw,20rem);
+ padding:clamp(1.12rem,4vw,2.35rem);border-radius:2rem;
+ background:
+ radial-gradient(ellipse at 79% 16%,color-mix(in srgb,var(--accent) 24%,transparent),transparent 42%),
+ radial-gradient(ellipse at 69% 95%,color-mix(in srgb,#6076e8 18%,transparent),transparent 52%),
+ linear-gradient(155deg,var(--b-raised),var(--paper) 80%);
+}
+.signal-orbit{
+ position:absolute;z-index:-1;pointer-events:none;width:26rem;aspect-ratio:1;right:-11.7rem;top:-11.8rem;
+ border-radius:50%;opacity:.72;
+ background:
+ radial-gradient(circle at 50% 50%, transparent 0 21%,color-mix(in srgb,var(--accent) 38%,transparent) 21% 21.4%,transparent 21.6% 35%, color-mix(in srgb,var(--accent) 45%,transparent) 35% 35.4%,transparent 35.6% 49%,color-mix(in srgb,var(--accent) 33%,transparent) 49% 49.4%,transparent 49.6% 62%,color-mix(in srgb,var(--accent) 20%,transparent) 62% 62.4%,transparent 62.6%),
+ conic-gradient(from 120deg,transparent 0 42%,color-mix(in srgb,var(--accent) 31%,transparent) 56%,transparent 56.3% 94%,color-mix(in srgb,#6076e8 24%,transparent) 99%,transparent);
+ mask-image:radial-gradient(circle,#000 0 53%,transparent 73%)
+}
+.signal-kicker{margin:0;color:var(--accent);font-size:.69rem;font-weight:780;letter-spacing:.17em}
+.night-signal[data-mode="light"] .signal-kicker{color:var(--ink)}
+.night-signal :is(.signal-hero h1,.signal-section-head h2,.signal-next h2,.signal-feed-heading h2,.signal-saved h1,#reader #articleTitle,.page .ev-head h1){
+ font-family:var(--b-editorial)!important;font-weight:550;letter-spacing:-.037em;text-transform:none;
+}
+.night-signal .signal-hero h1{font-size:clamp(3.1rem,10vw,5.45rem);line-height:.87;max-width:12ch;margin:.45rem 0 .35rem}
+.signal-sub{margin:.25rem 0 .75rem;color:var(--b-dim);font-size:.83rem}
+.signal-weather-lockup{display:flex;align-items:center;gap:.55rem;margin:.18rem 0 1rem}
+.signal-weather-lockup strong{font-size:1.62rem;font-weight:780;line-height:1;font-variant-numeric:tabular-nums}
+.signal-weather-lockup span{font-size:.76rem;line-height:1.25;color:var(--b-dim);border-left:1px solid var(--b-line);padding-left:.55rem;max-width:20ch}
+.signal-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+.night-signal :is(.signal-primary,.signal-secondary,.signal-save-story){
+ min-height:44px;border-radius:999px;padding:.48rem .9rem;font-size:.78rem;font-weight:740;border:1px solid var(--b-line);cursor:pointer;
+}
+.night-signal .signal-primary{background:var(--accent);color:var(--onaccent);border-color:transparent;box-shadow:0 8px 25px -13px var(--accent)}
+.night-signal :is(.signal-secondary,.signal-save-story){background:color-mix(in srgb,var(--b-raised) 78%,transparent);color:var(--ink)}
+.night-signal .signal-save-story[aria-pressed=true]{background:var(--accent);color:var(--onaccent);border-color:transparent}
+.night-signal .signal-save-story{margin:.35rem 0 1.02rem}
+.night-signal .signal-save-story[hidden]{display:none}
+.signal-jump{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:.39rem}
+.night-signal .signal-jump button{
+ display:grid;text-align:start;align-content:center;gap:.14rem;min-height:54px;padding:.5rem;
+ background:var(--b-panel);color:var(--ink);border:1px solid var(--b-line);border-radius:.82rem;
+}
+.signal-jump span{color:var(--b-dim);font-size:.63rem;letter-spacing:.1em;font-variant-numeric:tabular-nums}
+.signal-jump strong{font-size:.74rem;line-height:1.05;white-space:nowrap}
+.signal-horizon,.signal-next{border-radius:1.25rem;padding:.85rem 1rem}
+.signal-section-head{display:flex;flex-direction:column;gap:.1rem}
+.night-signal :is(.signal-section-head h2,.signal-next h2,.signal-feed-heading h2){font-size:clamp(1.7rem,6vw,2.45rem);line-height:1.04;margin:.10rem 0 .2rem}
+.signal-plot:empty,.signal-hour-tabs:empty,.signal-hour-detail:empty,.signal-next span:empty{display:none}
+.signal-plot{height:4.5rem;margin:.35rem 0 .15rem;border-bottom:1px dashed var(--b-line)}
+.signal-plot svg{display:block;width:100%;height:100%;overflow:visible}
+.signal-trend-line{fill:none;stroke:var(--accent);stroke-width:2;vector-effect:non-scaling-stroke;stroke-linecap:round;stroke-linejoin:round}
+.signal-trend-fill{fill:color-mix(in srgb,var(--accent) 17%,transparent)}
+.signal-trend-marker{fill:var(--ink);stroke:var(--paper);stroke-width:2;vector-effect:non-scaling-stroke}
+.night-signal[data-mode="light"] .signal-trend-line{stroke:var(--ink)}
+.signal-hour-tabs{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:2px}
+.night-signal .signal-hour-tabs button{background:transparent;border:0;border-radius:7px;color:var(--b-dim);min-height:44px;padding:0 1px;font-size:.64rem;white-space:nowrap}
+.night-signal .signal-hour-tabs button[aria-pressed=true]{background:var(--b-raised);color:var(--ink);font-weight:800}
+.signal-hour-detail{font-weight:650;font-size:.77rem;margin:.3rem 0 0}
+.signal-caption{font-size:.72rem;line-height:1.4;color:var(--b-dim);margin:.24rem 0 0}
+.signal-next{display:flex;justify-content:space-between;gap:.55rem;align-items:center}
+.signal-next div{min-width:0}
+.signal-next strong{display:block;font-size:.82rem;line-height:1.36}
+.signal-next span{display:block;color:var(--b-dim);font-size:.69rem;margin-top:.28rem}
+.signal-next button{flex:none}
+.signal-feed-heading{margin:1.35rem 0 .45rem;padding-inline:.1rem}
+.night-signal :is(#feed,#worldNews .world-list){display:grid;gap:.65rem}
+.night-signal :is(#feed,#worldNews) .feed-card{
+ border:1px solid var(--b-line);border-radius:1rem;background:var(--b-panel);
+ padding:clamp(.65rem,3vw,1.1rem);box-shadow:0 14px 26px -22px #000a;clip-path:none;
+}
+.night-signal :is(#feed,#worldNews) .feed-card h3{
+ font-family:var(--b-editorial)!important;font-weight:575;font-size:calc(var(--size) * clamp(1.22rem,5.2vw,1.7rem));line-height:1.06;
+}
+.night-signal :is(#feed,#worldNews) .headline-action{font-family:inherit!important}
+.night-signal :is(#feed,#worldNews) .feed-meta{color:var(--b-dim);font-size:.73rem}
+.night-signal :is(#feed,#worldNews) .card-kicker{color:var(--b-dim);letter-spacing:.12em}
+.night-signal #reader.reader-quiet #articleText,.night-signal #reader.reader-quiet #articleText p{font-family:var(--b-editorial)!important;letter-spacing:0;line-height:1.52}
+.night-signal #reader.reader-quiet #articleTitle{line-height:.99}
+.signal-sheet-head{display:flex;justify-content:space-between;gap:.75rem;align-items:center;margin:.65rem 0}
+.signal-sheet-head h1{margin:0;font-size:clamp(2rem,8vw,3.65rem);line-height:1}
+.signal-saved-rows{display:grid;gap:.65rem;margin-top:1rem}
+.signal-saved-row{display:flex;justify-content:space-between;gap:.7rem;align-items:center;padding:.75rem;border-radius:1rem}
+.signal-saved-row > div{min-width:0}
+.night-signal .signal-story-button{background:transparent;border:0;color:var(--ink);text-align:start;line-height:1.28;padding:.1rem 0;min-height:44px;font-weight:740}
+.signal-empty{margin:0;padding:1rem;background:var(--b-panel);color:var(--b-dim);border-radius:1rem}
+.night-signal nav.filters{
+ padding-inline:clamp(8px,3vw,18px);border-top:1px solid var(--b-line);
+ background:color-mix(in srgb,var(--paper) 91%,var(--head));backdrop-filter:blur(16px);
+}
+.night-signal nav.filters > button.filter{
+ font-family:"Manrope",system-ui,sans-serif!important;font-style:normal;font-size:clamp(.65rem,2.75vw,.75rem);letter-spacing:0;
+ background:transparent;color:var(--ink);text-transform:none;border-radius:13px;
+}
+.night-signal nav.filters > button.filter.active::before{
+ clip-path:none;border-radius:13px;background:color-mix(in srgb,var(--accent) 22%,var(--paper));border:1px solid var(--b-line);
+}
+.night-signal nav.filters > button.filter.active::after{
+ inset:auto 39% 2px;height:2px;width:auto;background:var(--accent);
+}
+.night-signal :is(.ev-filters,.news-modes,.rf-toggle,.rf-layers) button{border-radius:999px}
+@media(min-width:690px){
+ .signal-front{grid-template-columns:1.3fr 1fr}
+ .signal-hero,.signal-jump{grid-column:1/-1}
+ .signal-next{align-items:flex-start;justify-content:center;flex-direction:column}
+ .signal-orbit{right:-4.6rem;top:-9.7rem}
+}
+@media(prefers-reduced-motion:no-preference){
+ .night-signal body:not(.reduce) .signal-front{animation:signalRise .33s ease-out}
+ .night-signal body:not(.reduce) :is(.signal-jump button,.signal-primary,.signal-secondary,.signal-save-story){transition:transform .16s ease,box-shadow .16s ease}
+ .night-signal body:not(.reduce) :is(.signal-jump button,.signal-primary,.signal-secondary,.signal-save-story):active{transform:scale(.97)}
+}
+@keyframes signalRise{from{opacity:.4;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+/* A native-feeling pressed surface; no expanding rings or tap delay. */
+.night-signal :is(#feed,#worldNews) .feed-card:active {
+ background:color-mix(in srgb,var(--b-panel) 90%,var(--accent));
+ border-color:color-mix(in srgb,var(--b-line) 70%,var(--accent));
+}
+
+/* Blend the press and opening instead of holding for a separate effect. */
+@media (prefers-reduced-motion: no-preference) {
+ .night-signal body:not(.reduce) :is(#feed,#worldNews) .feed-card {
+  transition:background-color .14s ease-out,border-color .14s ease-out;
+ }
+ .night-signal body:not(.reduce) :is(#feed,#worldNews) .feed-card:active {
+  transition-duration:.075s;
+ }
+ .night-signal body:not(.reduce) #reader[open] > article {
+  animation:nightStoryEnter .17s cubic-bezier(.2,.75,.25,1) both;
+ }
+ .night-signal body:not(.reduce) .publisher-open-prompt[open] {
+  animation:nightStoryEnter .15s cubic-bezier(.2,.75,.25,1) both;
+ }
+}
+@keyframes nightStoryEnter {
+ from {opacity:.45;transform:translateY(4px)}
+ to {opacity:1;transform:translateY(0)}
+}
