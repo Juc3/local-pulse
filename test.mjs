@@ -988,3 +988,31 @@ assert.deepEqual(sitemapResult.items.map(x=>x.title),['Frederick city library ex
 assert.equal(sitemapResult.items[0].source,'DC News Now')
 global.fetch=restoreSitemapFetch
 console.log('Sitemap fallback admits recent same-publisher and same-city headlines only')
+
+const restoreConwayFetch=global.fetch
+global.fetch=async url=>{
+ const u=new URL(url)
+ if(u.hostname==='www.kark.com')return new Response('Unavailable',{status:503})
+ const item=(title,description,path)=>'<item><title>'+title+'</title><description>'+description+'</description><link>'+path+'</link><pubDate>'+new Date().toUTCString()+'</pubDate></item>'
+ if(u.hostname==='www.thecabin.net'){
+  assert.equal(u.searchParams.get('f'),'rss')
+  return new Response('<rss><channel>'+[
+   item('Quorum court passes budget','Faulkner County approved the budget.','https://www.thecabin.net/news/budget/'),
+   item('Police department hosts gathering','The Conway Police Department held its annual gathering.','https://www.thecabin.net/news/gathering/'),
+   item('Statewide update','Officials in Little Rock announced changes.','https://www.thecabin.net/news/state-update/'),
+   item('Conway, South Carolina opens park','','https://www.thecabin.net/news/wrong-state/'),
+   item('Conway syndicated story','','https://elsewhere.example/news/conway/'),
+   item('Conway sponsored content','','https://www.thecabin.net/news/sponsored/')
+  ].join('')+'</channel></rss>')
+ }
+ if(u.hostname==='uca.edu')return new Response('<rss><channel>'+item('Conway Area Leadership Institute graduates new class','','https://uca.edu/news/leadership/')+'</channel></rss>')
+ return new Response('Unavailable',{status:503})
+}
+const conwayRoute='/api/news-agent?kind=sitemap-publishers&lat=35.088&lon=-92.442&radius=25&city='
+const conwayNews=await (await get(conwayRoute+'Conway&state=Arkansas')).json()
+assert.deepEqual(new Set(conwayNews.items.map(x=>x.title)),new Set(['Quorum court passes budget','Police department hosts gathering','Conway Area Leadership Institute graduates new class']))
+assert(conwayNews.outlets.some(x=>x.name==='KARK'&&x.status==='unavailable'))
+assert.equal((await (await get(conwayRoute+'Conway&state=South%20Carolina')).json()).items.length,0)
+assert.equal((await (await get(conwayRoute+'Mayflower&state=Arkansas')).json()).items.length,0)
+global.fetch=restoreConwayFetch
+console.log('Conway direct feeds: county and city evidence accepted, wrong locality and publisher rejected')

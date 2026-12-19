@@ -1,7 +1,9 @@
-// Opt-in publisher endpoints advertised in their public sitemaps. No user-supplied URLs.
+// First-party publisher feeds and sitemaps. Never fetch user-supplied URLs.
 const publishedNewsMaps=[
  ['Frederick','MD',39.4338,-77.4145,'DC News Now','https://www.dcnewsnow.com/news-sitemap.xml'],
  ['Hagerstown','MD',39.6404,-77.7201,'DC News Now','https://www.dcnewsnow.com/news-sitemap.xml'],
+ ['Conway','AR',35.0778,-92.4697,'Log Cabin Democrat','https://www.thecabin.net/search/?f=rss&t=article','rss',['Faulkner County']],
+ ['Conway','AR',35.0778,-92.4697,'UCA News','https://uca.edu/news/feed/','rss',[]],
  ['Conway','AR',35.0778,-92.4697,'KARK','https://www.kark.com/news-sitemap.xml'],
  ['New Braunfels','TX',29.6996,-98.1149,'KSAT','https://www.ksat.com/arc/outboundfeeds/news-sitemap/?outputType=xml'],
  ['New Braunfels','TX',29.6996,-98.1149,'Comal.News','https://comal.news/news-sitemap.xml'],
@@ -32,14 +34,28 @@ async function sitemapPublisherNews(lat,lon,radius,city,state){
  const qualifier=new RegExp('\\b'+escapePlace(city.trim())+'\\s+(?:city|county)\\b','gi')
  const candidates=publishedNewsMaps.filter(row=>{
   const code=row[1], stateName=stateLabels.find(([n])=>n===code)?.[1]||code
+  if(row[6]==='rss'&&marketCityKey(row[0])!==cityKey)return false
   if(![placeWords(code),placeWords(stateName)].includes(stateKey)||miles(lat,lon,row[2],row[3])>Math.min(55,Math.max(radius,12))||seen.has(row[5]))return false
   seen.add(row[5]);return true
  }).slice(0,4)
  const results=await Promise.all(candidates.map(async row=>{
-  const [,, , ,name,raw]=row,host=new URL(raw).hostname.replace(/^www\./,'')
+  const [,,,,name,raw,kind='sitemap',areas=[]]=row,host=new URL(raw).hostname.replace(/^www\./,'')
   const target=broadcastTarget(raw,host)
-  const rawFeed=await cached('news-sitemap:'+raw,120000,()=>readStationRss(target,host,'sitemap')).catch(()=>({status:'unavailable'}))
-  const items=rawFeed.status==='ok'?parseNewsSitemap(rawFeed.xml,name,host,now).filter(x=>localStoryEvidence({...x,title:x.title.replace(qualifier,city)},[city],city,state)).slice(0,18):[]
+  const rawFeed=await cached('publisher-news:'+raw,120000,()=>readStationRss(target,host,kind)).catch(()=>({status:'unavailable'}))
+  let items=[]
+  if(rawFeed.status==='ok'){
+   const rows=kind==='rss'?parse(rawFeed.xml,name).filter(x=>{
+    const link=broadcastTarget(x.url,host)
+    return link&&link.pathname.startsWith('/news/')&&x.time>=now-3*86400000&&x.time<=now+3600000&&
+      !/\/(?:national|world|international|entertainment|sponsored)(?:[/-]|$)/i.test(link.pathname)&&
+      !/\b(?:sponsored content|paid advertisement)\b/i.test(x.title)
+   }):parseNewsSitemap(rawFeed.xml,name,host,now)
+   items=rows.filter(x=>{
+    const text=kind==='rss'?x.title+' · '+(x.body||''):x.title
+    const evidence=name==='UCA News'?text.replace(/\bConway Area Leadership Institute\b/gi,'Conway Leadership Institute'):text
+    return localStoryEvidence({...x,title:evidence.replace(qualifier,city)},[city,...areas],city,state)
+   }).slice(0,18)
+  }
   return {name,status:items.length?'connected':rawFeed.status==='ok'?'empty':'unavailable',items}
  }))
  const items=merge(results.map(x=>x.items))
