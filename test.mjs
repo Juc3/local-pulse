@@ -968,3 +968,23 @@ assert.equal(sharedMarket.items[0].source,'WHTM')
 assert.match(await (await get('/app.js')).text(),/localPulseAreaNewsV1/)
 global.fetch=priorMarketFetch
 console.log('Shared-market source beyond the radius retains only stories about the selected area')
+const restoreSitemapFetch=global.fetch
+global.fetch=async u=>{
+ const v=new URL(u)
+ assert.equal(v.hostname,'www.dcnewsnow.com')
+ const row=(title,link,time)=>'<url><loc>'+link+'</loc><news:news><news:title>'+title+'</news:title><news:publication_date>'+time+'</news:publication_date></news:news></url>'
+ const date=new Date().toISOString(), old=new Date(Date.now()-7*86400000).toISOString()
+ const xml='<urlset xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">'+[
+ row('Frederick city library expands hours','https://www.dcnewsnow.com/news/frederick-library/',date),
+ row('Virginia bridge demolition to begin','https://www.dcnewsnow.com/news/virginia-bridge/',date),
+ row('Frederick County, Virginia zoning board votes','https://www.dcnewsnow.com/news/wrong-state/',date),
+ row('Frederick public meeting','https://unrelated.example/news/meeting/',date),
+ row('Frederick art center reopens','https://www.dcnewsnow.com/news/old-article/',old)
+ ].join('')+'</urlset>'
+ return new Response(xml)
+}
+const sitemapResult=await (await get('/api/news-agent?kind=sitemap-publishers&lat=39.4338&lon=-77.4145&radius=25&city=Frederick&state=Maryland')).json()
+assert.deepEqual(sitemapResult.items.map(x=>x.title),['Frederick city library expands hours'])
+assert.equal(sitemapResult.items[0].source,'DC News Now')
+global.fetch=restoreSitemapFetch
+console.log('Sitemap fallback admits recent same-publisher and same-city headlines only')

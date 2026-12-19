@@ -455,6 +455,7 @@ export default {async fetch(req,env={}){
    if(p==='/api/news-agent'){
     if(q.get('kind')==='events')return send(await localEvents(lat,lon,r))
     if(q.get('kind')==='local-publishers')return send(await countyPublisherNews(lat,lon,q.get('city')||''))
+    if(q.get('kind')==='sitemap-publishers')return send(await sitemapPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='broadcast-publishers')return send(await broadcastPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
     return send(await scan(lat,lon,r,q.get('city')||'',q.get('state')||''))
    }

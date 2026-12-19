@@ -210,17 +210,17 @@ async function scan(){
  newsFromCache=false
  lastArea=key
  const providers=publishersFor(prefs)
- let area=null,countyNews=null,broadcastNews=null,received=[]
+ let area=null,countyNews=null,broadcastNews=null,sitemapNews=null,received=[]
  function update(final=false){
   if(v!==version)return
   const seen=new Set()
-  const fresh=[...received,...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[])]
+  const fresh=[...received,...(sitemapNews?.items||[]),...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[])]
   items=[...fresh,...cachedRows.filter(x=>Date.now()-x.time<86400000*7)].filter(x=>{
    const k=x.title.toLowerCase().replace(/[^a-z0-9]/g,'')
    if(seen.has(k))return false
    seen.add(k);return true
   }).sort((a,b)=>b.time-a.time).slice(0,600)
-  news={outlets:[...providers.map(([,name])=>({name})),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success||countyNews?.success||broadcastNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
+  news={outlets:[...providers.map(([,name])=>({name})),...(sitemapNews?.outlets||[]),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||area?.success||countyNews?.success||broadcastNews?.success||sitemapNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
   newsFromCache=!fresh.length&&items.length>0
   if(final&&fresh.length)try{
    const saved=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
@@ -275,7 +275,13 @@ async function scan(){
   log('Weather lookup unavailable');document.dispatchEvent(new Event('pulse:local-weather'))
  })
  const check=api('alerts').catch(()=>null).then(a=>{if(v===version){alerts=a;render();document.dispatchEvent(new CustomEvent('pulse:alerts-status',{detail:Array.isArray(a)?'ready':'unavailable'}));if(!a)log('NWS alert check failed')}})
- const p=prefs.city?prefs:await Promise.any([point,api('area-label')].map(p=>p.then(x=>{if(!x?.city)throw Error('Place label unavailable');return x}))).catch(()=>null)
+ const resolveNewsPlace=prefs.city?Promise.resolve(prefs):Promise.any([point,api('area-label')].map(p=>p.then(x=>{if(!x?.city)throw Error('Place label unavailable');return x}))).catch(()=>null)
+ const sitemapLookup=resolveNewsPlace.then(place=>v===version&&place?.city&&place.state?api('news-agent',{kind:'sitemap-publishers',city:place.city,state:place.state}):null).catch(()=>null).then(result=>{
+  if(v!==version)return
+  sitemapNews=result;update()
+  if(result?.outlets?.length)log('Publisher sitemaps · '+(result.items?.length||0)+' headlines')
+ })
+ const p=await resolveNewsPlace
  if(v===version&&p){
   areaName=p.city||'';areaState=p.state||''
   if(prefs.gps&&areaName){prefs.city=areaName;prefs.state=areaState;if(!previewGps)save()}
@@ -286,7 +292,7 @@ async function scan(){
  if(v!==version)return
  area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}
  update()
- await Promise.all([...direct,publisherLookup,broadcastLookup,weather,check]);if(v!==version)return
+ await Promise.all([...direct,publisherLookup,broadcastLookup,sitemapLookup,weather,check]);if(v!==version)return
  update(true);log($('summary').textContent);news.warnings.forEach(log)
  busy=false;if(crashMap&&filter==='traffic')refreshPins();put('last','Last scan · '+stamp(Date.now()));put('run','Run scout now');$('run').disabled=false;render();schedule()
 }

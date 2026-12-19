@@ -32,7 +32,7 @@ function broadcastTarget(url,ownerHost){
  }catch{}
  return null
 }
-async function readStationRss(target,host){
+async function readStationRss(target,host,kind='rss'){
  const signal=AbortSignal.timeout(4100)
  let u=target
  for(let i=0;i<2;i++){
@@ -55,7 +55,7 @@ async function readStationRss(target,host){
    for(;;){const {done,value}=await reader.read();if(done)break;bytes+=value.byteLength;if(bytes>800000){exceeded=true;return {status:'unavailable'}}xml+=decoder.decode(value,{stream:true})}
    xml+=decoder.decode()
   }finally{if(exceeded)void reader.cancel().catch(()=>{});else reader.releaseLock()}
-  if(xml.length>800000||!/<channel(?:\s|>)/i.test(xml))return {status:'invalid-feed'}
+  if(xml.length>800000||!(kind==='sitemap'?/<urlset(?:\s|>)/i:/<channel(?:\s|>)/i).test(xml))return {status:'invalid-feed'}
   return {status:'ok',xml}
  }
  return {status:'unavailable'}
