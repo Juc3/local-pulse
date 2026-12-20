@@ -32,3 +32,9 @@
  html.motion-enabled .alert-popover:not([hidden]) { animation:alert-bubble-in .19s cubic-bezier(.18,.8,.24,1); transform-origin:var(--alert-arrow,80%) 0; }
 }
 @keyframes alert-bubble-in { from{opacity:.64;translate:0 -5px;scale:.98} to{opacity:1;translate:0 0;scale:1} }
+
+.alert-popover-school { margin:4px 0 10px; padding:8px 10px; border:1px solid var(--line); border-radius:12px; background:var(--wash); }
+.alert-popover-school h3 { margin:0; font-size:.96rem; }
+.alert-popover-school-link { display:inline-flex; align-items:center; min-height:44px; color:inherit; font-weight:700; text-decoration:underline; text-underline-offset:3px; }
+.alert-popover-school-link[hidden] { display:none; }
+.alert-popover-school-note { margin:2px 0; color:var(--muted); font-size:.83rem; overflow-wrap:anywhere; }

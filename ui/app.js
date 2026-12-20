@@ -300,6 +300,7 @@ async function scan(){
   if(previewGps&&prefs.gps&&areaName)put('weatherPlace',[areaName,areaState].filter(Boolean).join(', '))
  }
  if(v!==version)return
+ if(p)document.dispatchEvent(new Event('pulse:alerts-location'))
  let result=await api('news-agent',{city:p?.city||'',state:p?.state||''}).catch(()=>null)
  if(v!==version)return
  area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}

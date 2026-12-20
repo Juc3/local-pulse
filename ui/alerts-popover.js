@@ -5,11 +5,17 @@
  const popup=node('section','','alert-popover')
  popup.id='weatherAlertsPopover';popup.hidden=true;popup.setAttribute('aria-labelledby','weatherAlertsTitle')
  const surface=node('div','','alert-popover-surface'), header=node('header','','alert-popover-heading')
- const title=node('h2','Weather alerts');title.id='weatherAlertsTitle';title.tabIndex=-1
+ const title=node('h2','Alerts');title.id='weatherAlertsTitle';title.tabIndex=-1
  const status=node('p','','alert-popover-status');status.setAttribute('role','status')
  const list=node('ul','','alert-popover-list'), close=node('button','×','alert-popover-close')
- close.type='button';close.setAttribute('aria-label','Close weather alerts')
- header.append(title,close);surface.append(header,status,list);popup.append(surface)
+ close.type='button';close.setAttribute('aria-label','Close alerts')
+ const school=node('div','','alert-popover-school')
+ const schoolTitle=node('h3','School Closures')
+ const schoolLink=node('a','','alert-popover-school-link')
+ schoolLink.target='_blank';schoolLink.rel='noopener noreferrer'
+ const schoolNote=node('p','','alert-popover-school-note')
+ school.append(schoolTitle,schoolLink,schoolNote)
+ header.append(title,close);surface.append(header,school,status,list);popup.append(surface)
  document.body.append(popup)
  let trigger=null,keyboard=false,raf=0
  // The initial scan may already be underway when this script loads.
@@ -20,7 +26,27 @@
   button.setAttribute('aria-controls',popup.id)
  }
  prepare(bell);document.querySelectorAll('.masthead-alertBtn').forEach(prepare)
+ function paintSchoolClosures(){
+  const city=String(prefs.city||areaName||'').trim(), stateName=String(prefs.state||areaState||'').trim()
+  if(!has()||!city||!stateName){
+   schoolLink.hidden=true;schoolLink.removeAttribute('href')
+   schoolNote.textContent=has()?'A city and state are needed. Set them manually if current location is not identified.':'Set your city and state to check school closures.'
+   return
+  }
+  const place=[city,stateName].join(', ')
+  const cityKey=city.toLowerCase().replace(/[^a-z]/g,'')
+  const stateKey=stateName.toLowerCase().replace(/[^a-z]/g,'')
+  // Exact city/state only. This source covers its named district, not every school in the area.
+  const slps=['stlouis','saintlouis'].includes(cityKey)&&['mo','missouri'].includes(stateKey)
+  const search=new URL('https://www.google.com/search')
+  search.searchParams.set('q', 'school district closings and delays in '+place)
+  schoolLink.hidden=false
+  schoolLink.href=slps?'https://www.slps.org/community/inclement-weather-and-emergency-guidelines':search.href
+  schoolLink.textContent=slps?'Saint Louis Public Schools · Official guidance':'Search school closures'
+  schoolNote.textContent=slps?place+' · Check your district for current status.':place+' · Confirm results with your school district.'
+ }
  function paint(){
+  paintSchoolClosures()
   list.replaceChildren()
   if(!has()){status.textContent='Set a location to check for weather alerts.';return}
   if(state==='checking'){status.textContent='Checking National Weather Service…';return}
@@ -82,6 +108,7 @@
  bell.onclick=e=>open(bell,e.detail===0)
  document.addEventListener('pulse:alerts-open',e=>open(e.detail.trigger,e.detail.keyboard))
  document.addEventListener('pulse:alerts-status',e=>{state=e.detail;if(trigger)paint()})
+ document.addEventListener('pulse:alerts-location',()=>{if(trigger)paintSchoolClosures()})
  close.onclick=e=>dismiss(keyboard||e.detail===0)
  document.addEventListener('pointerdown',e=>{
   if(!trigger||popup.contains(e.target)||e.target.closest?.(bellSelector))return

@@ -1203,3 +1203,48 @@ assert(unseeded.stateTeams.some(x=>x.homeState==='AZ'&&x.homeCity!=='Flagstaff')
 assert.match(eventUi,/State Teams ·/)
 global.fetch=priorTeamCatalogFetch
 console.log('Verified official St. Louis and Coastal Carolina teams even without games, and labeled Tennessee teams outside Knoxville')
+
+// Run the actual Alerts script, then open the same popover as the bell.
+const alertsHtml=await (await get('/')).text()
+assert.match(alertsHtml, /id="alertBtn"[^>]*aria-expanded="false"/)
+assert.match(alertsHtml, /src="\/?alerts-popover\.js\?v=/)
+const schoolPopover=await (await get('/alerts-popover.js')).text()
+const makeAlertNode=(tag,text='',cls='')=>({
+ tag,textContent:text,cls,children:[],attributes:{},classList:{add(){},remove(){}},style:{setProperty(){}},isConnected:true,
+ append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},
+ setAttribute(key,value){this.attributes[key]=value},removeAttribute(key){delete this.attributes[key]},
+ closest(){return null},getBoundingClientRect(){return {left:300,right:344,top:20,bottom:64,width:44}},
+ focus(){this.focused=true},contains(child){return this===child||this.children.some(e=>e.contains(child))}
+})
+const schoolBell=makeAlertNode('button'), schoolBody=makeAlertNode('body'), alertHandlers={}
+const schoolContext={
+ $:()=>schoolBell,node:makeAlertNode,URL,alerts:[],busy:false,prefs:{},areaName:'',areaState:'',
+ has:()=>Boolean(schoolContext.prefs.lat),
+ document:{body:schoolBody,documentElement:{clientWidth:390},querySelectorAll:()=>[],addEventListener:(key,cb)=>{alertHandlers[key]=cb}},
+ window:{innerHeight:844,addEventListener(){}}, requestAnimationFrame(){return 1}
+}
+runInNewContext(schoolPopover,schoolContext)
+const schoolBubble=schoolBody.children[0]
+const schoolPanel=schoolBubble.children[0].children[1]
+const [,schoolAction,schoolCaption]=schoolPanel.children
+schoolBell.onclick({detail:1})
+assert.equal(schoolBubble.hidden,false)
+assert.equal(schoolBell.attributes['aria-expanded'],'true')
+assert.equal(schoolAction.hidden,true)
+Object.assign(schoolContext.prefs,{lat:38.63,city:'St. Louis',state:'MO'})
+alertHandlers['pulse:alerts-location']()
+assert.equal(schoolAction.href,'https://www.slps.org/community/inclement-weather-and-emergency-guidelines')
+assert.match(schoolAction.textContent,/Official guidance/)
+assert.match(schoolCaption.textContent,/Check your district for current status/)
+schoolContext.prefs.state='Michigan'
+alertHandlers['pulse:alerts-status']({detail:'checking'})
+assert.equal(new URL(schoolAction.href).searchParams.get('q'),'school district closings and delays in St. Louis, Michigan')
+assert.equal(schoolAction.textContent,'Search school closures')
+schoolBell.onclick({detail:1})
+assert.equal(schoolBubble.hidden,true)
+schoolBell.onclick({detail:0})
+assert.equal(schoolBubble.hidden,false)
+alertHandlers.keydown({key:'Escape',preventDefault(){},stopImmediatePropagation(){}})
+assert.equal(schoolBubble.hidden,true)
+assert.equal(schoolBell.focused,true)
+console.log('Alerts bell opens location-specific school-closure links; verified district, same-name state, no-location, toggle and Escape passed.')
