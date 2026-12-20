@@ -733,7 +733,7 @@ assert.equal(stationResponse.status,200)
 const stationData=await stationResponse.json()
 global.fetch=keepAtmosphereFetch
 function stationNode(tag,text='',cls=''){
- return {tag,textContent:text,cls,children:[],styles:{},attributes:{},hooks:{},classList:{add(){},contains:()=>true},
+ return {tag,textContent:text,cls,children:[],styles:{},attributes:{},dataset:{},hooks:{},classList:{add(){},contains:()=>true},
   setAttribute(k,v){this.attributes[k]=v},style:{setProperty(){}},before(e){this.inserted??=[];this.inserted.push(e)},
   append(...es){this.children.push(...es)},replaceChildren(...es){this.children=es},addEventListener(k,v){this.hooks[k]=v}}
 }
@@ -742,12 +742,13 @@ wsElements.temperature.textContent='54°F';wsElements.weatherCondition.textConte
 wsElements.weatherTitle.textContent='Weather Station'
 wsElements.weather.showModal=()=>{wsElements.weather.open=true};wsElements.weatherTitle.focus=()=>{}
 const wsForecastCalls=[]
+let wsResponse=stationData
 readerVm.runInNewContext(station,{
  $:id=>wsElements[id],fullAppPreview:true,has:()=>true,node:stationNode,currentF:54,
  temp:f=>Math.round(f)+'°F',prefs:{lat:35.8435,lon:-90.7044,radius:25},
  AbortController,URLSearchParams,setTimeout,clearTimeout,fetch:async url=>{
   wsForecastCalls.push(url)
-  return url.startsWith('/api/')?new Response(null,{status:503}):Response.json(stationData)
+  return url.startsWith('/api/')?new Response(null,{status:503}):Response.json(wsResponse)
  },
  document:{addEventListener(){},createTextNode:x=>stationNode('text',x),createElementNS:(_,tag)=>stationNode(tag)}
 })
@@ -777,6 +778,16 @@ assert.equal(directForecast.searchParams.get('longitude'),'-90.70')
 assert.equal(directForecast.searchParams.get('forecast_days'),'7')
 assert.match(weeklySection.children[2].textContent,/Open-Meteo/)
 assert.match(wsElements.weatherContent.children[0].children[3].children[0].textContent,/2026-12-18 10:00/)
+assert.equal(wsElements.weather.dataset.wsSky,'rain')
+const stationRefresh=wsElements.weatherContent.children[0].children[3].children[1]
+for(const [code,isDay,sky] of [[0,1,'clear'],[0,0,'night'],[0,undefined,undefined],[3,1,'cloud'],[45,1,'fog'],[71,0,'snow'],[95,1,'storm'],[null,1,undefined]]){
+ wsResponse={...stationData,current:{...stationData.current,weather_code:code,is_day:isDay}}
+ await stationRefresh.onclick()
+ assert.equal(wsElements.weather.dataset.wsSky,sky)
+ assert.equal(wsElements.weatherContent.children[1],weeklySection)
+}
+assert.match(stationCss,/prefers-reduced-motion:no-preference/)
+assert.match(stationCss,/pointer-events:none;background:var\(--ws-sky-texture\)/)
 console.log('Weather Station renders hourly chance, temperature ranges, daylight and forecast details with no radar')
 
 const mainSportMerge=readerVm.runInNewContext(feedTouchScript.slice(feedTouchScript.indexOf('function mergeFollowedSports'),feedTouchScript.indexOf('function render(){'))+';mergeFollowedSports')

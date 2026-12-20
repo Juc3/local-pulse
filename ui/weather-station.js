@@ -28,6 +28,15 @@
   if(code<=57)return ['rain','Drizzle']
   return ['rain',code===61?'Light rain':'Rain or showers']
  }
+ // Use the existing forecast; never infer a weather scene from a missing code.
+ function paintSky(w){
+  const c=w?.weather_code
+  if(!Number.isInteger(c)||c<0||c>99){delete view.dataset.wsSky;return}
+  const [kind]=condition(c,w.is_day!==0)
+  const sky=kind==='clear'?(w.is_day===1?'clear':'neutral'):kind
+  if(sky==='neutral'){delete view.dataset.wsSky;return}
+  view.dataset.wsSky=sky
+ }
  function paintIcon(target,key){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
   for(const [k,v] of Object.entries({viewBox:'0 0 48 48',fill:'none',stroke:'currentColor','stroke-width':'2.6','stroke-linecap':'round','stroke-linejoin':'round','aria-hidden':'true'}))svg.setAttribute(k,v)
@@ -167,7 +176,7 @@
  function draw(data,direct){
   const w=data.current||{},d=data.daily||{},h=data.hourly||{}
   lastForecastOnly=!!data.forecastOnly;lastCurrent=w
-  showCurrent(w)
+  showCurrent(w);paintSky(w)
   range.textContent='H: '+unitTemp(d.temperature_2m_max?.[0])+'   L: '+unitTemp(d.temperature_2m_min?.[0])
   const direction=Number.isFinite(w.wind_direction_10m)?((w.wind_direction_10m%360)+360)%360:null
   needle.hidden=direction===null;needle.style.setProperty('--ws-wind-angle',(direction??0)+'deg')
@@ -195,7 +204,7 @@
  async function load(keep=false){
   const seq=++request
   if(!keep){
-   lastForecastOnly=false;lastCurrent=null;showCurrent(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();outlook.textContent='Loading forecast…'
+   lastForecastOnly=false;lastCurrent=null;showCurrent(null);paintSky(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();outlook.textContent='Loading forecast…'
    for(const metric of [vector,speed,humidity,rain,feels])metric.textContent='—'
    needle.hidden=true;meterFill.style.width='0%';week.replaceChildren();daylight.hidden=more.hidden=true
   }

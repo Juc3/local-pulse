@@ -117,3 +117,65 @@
 #weather .ws-sun-times>div{min-width:0}
 #weather .ws-week-low,#weather .ws-week-high{white-space:nowrap;font-variant-numeric:tabular-nums}
 #weather.forecast-details [hidden]{display:none!important}
+
+/* Decorative only: current conditions tint the page, not its cards or controls. */
+#weather.forecast-details[data-ws-sky] {
+ isolation:isolate;
+ background:
+  radial-gradient(ellipse at 74% 0%,color-mix(in srgb,var(--ws-sky-tint) 32%,transparent),transparent 74%) top center / 100% 34rem no-repeat,
+  linear-gradient(155deg,color-mix(in srgb,var(--ws-sky-tint) 13%,var(--paper)),var(--paper) 72%);
+}
+#weather.forecast-details[data-ws-sky]::before{
+ content:"";position:absolute;inset:0 0 auto;height:min(85dvh,39rem);z-index:-1;
+ pointer-events:none;background:var(--ws-sky-texture);
+ opacity:var(--ws-sky-opacity,.5);
+ -webkit-mask-image:linear-gradient(#000 15%,transparent 100%);mask-image:linear-gradient(#000 15%,transparent 100%);
+}
+#weather[data-ws-sky="clear"]{
+ --ws-sky-tint:#d59843;
+ --ws-sky-texture:radial-gradient(circle at 78% 9%,#ffca83a8 0%,#ffcb7b33 12%,transparent 34%);
+}
+#weather[data-ws-sky="night"]{
+ --ws-sky-tint:#535fb3;
+ --ws-sky-texture:radial-gradient(circle at 81% 9%,#cef0ff85 0 2px,transparent 4px),
+  radial-gradient(circle at 25% 14%,#e9e5ffab 0 1px,transparent 2px),
+  radial-gradient(circle at 64% 19%,#abcfff9a 0 1px,transparent 2px),
+  radial-gradient(circle at 12% 7%,#dadbff9a 0 1px,transparent 2px),
+  radial-gradient(ellipse at 75% 6%,#7f89dc65,transparent 50%);
+}
+#weather[data-ws-sky="cloud"],#weather[data-ws-sky="fog"]{
+ --ws-sky-tint:#8b9cab;
+ --ws-sky-texture:radial-gradient(ellipse at 15% 22%,#b9c6d880,transparent 38%),
+  radial-gradient(ellipse at 80% 37%,#a3b3ca70,transparent 52%);
+}
+#weather[data-ws-sky="fog"]{
+ --ws-sky-texture:radial-gradient(ellipse 85% 11% at 8% 18%,#eef0f3a6,transparent),
+  radial-gradient(ellipse 85% 13% at 90% 40%,#d2e3f3a6,transparent),
+  radial-gradient(ellipse 78% 11% at 22% 61%,#d5dce872,transparent);
+}
+#weather[data-ws-sky="rain"],#weather[data-ws-sky="storm"]{
+ --ws-sky-tint:#5288b6;--ws-sky-opacity:.48;
+ --ws-sky-texture:repeating-linear-gradient(112deg,transparent 0 28px,#a2cee56b 28.6px 29.5px,transparent 30.5px 55px),radial-gradient(ellipse at 90% 12%,#90adc66b,transparent 56%);
+}
+#weather[data-ws-sky="storm"]{
+ --ws-sky-tint:#6467a8;--ws-sky-opacity:.6; /* No lightning flashes. */
+}
+#weather[data-ws-sky="snow"]{
+ --ws-sky-tint:#a5c9e0;
+ --ws-sky-texture:radial-gradient(circle at 12px 14px,#edfaffb3 0 1.2px,transparent 2.2px) 0 0 / 48px 52px,
+  radial-gradient(circle at 23px 24px,#edfaff9c 0 1.8px,transparent 2.8px) 0 0 / 73px 76px;
+}
+@media(prefers-reduced-motion:no-preference){
+ #weather[open][data-ws-sky]:not([data-ws-sky="clear"]):not([data-ws-sky="night"])::before{
+  animation:ws-sky-drift 9s ease-in-out infinite alternate;
+ }
+ #weather[open]:is([data-ws-sky="rain"],[data-ws-sky="storm"])::before{
+  animation:ws-sky-rain 4.8s ease-in-out infinite alternate;
+ }
+ .reduce #weather[open][data-ws-sky]::before{
+  animation:none!important;
+ }
+}
+@keyframes ws-sky-drift{from{transform:translateY(-9px) scale(.98);opacity:calc(var(--ws-sky-opacity,.5) * .78)}to{transform:none;opacity:var(--ws-sky-opacity,.5)}}
+/* Subtle rain motion with no scripted animation or flashes. */
+@keyframes ws-sky-rain{from{transform:translateY(-18px) scale(.99);opacity:calc(var(--ws-sky-opacity,.48) * .7)}to{transform:none;opacity:var(--ws-sky-opacity,.48)}}
