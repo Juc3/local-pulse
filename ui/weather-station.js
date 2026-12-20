@@ -28,14 +28,20 @@
   if(code<=57)return ['rain','Drizzle']
   return ['rain',code===61?'Light rain':'Rain or showers']
  }
- // Use the existing forecast; never infer a weather scene from a missing code.
- function paintSky(w){
+ // Condition and local daylight are independent, so each weather effect has all four phases.
+ function paintSky(w,d){
   const c=w?.weather_code
-  if(!Number.isInteger(c)||c<0||c>99){delete view.dataset.wsSky;return}
-  const [kind]=condition(c,w.is_day!==0)
-  const sky=kind==='clear'?(w.is_day===1?'clear':'neutral'):kind
-  if(sky==='neutral'){delete view.dataset.wsSky;return}
-  view.dataset.wsSky=sky
+  const scenes={0:'clear',1:'partly',2:'partly',3:'cloud',45:'fog',48:'fog',51:'drizzle',53:'drizzle',55:'drizzle',56:'ice',57:'ice',61:'rain',63:'rain',65:'heavy-rain',66:'ice',67:'ice',71:'snow',73:'snow',75:'heavy-snow',77:'snow',80:'showers',81:'showers',82:'heavy-rain',85:'snow-showers',86:'heavy-snow',95:'storm',96:'hail',99:'hail'}
+  if(!Object.hasOwn(scenes,c)){delete view.dataset.wsSky;delete view.dataset.wsPhase;return}
+  const n=minutes(w.time)
+  const i=d?.time?.indexOf(w.time?.slice(0,10))??-1
+  const rise=minutes(d?.sunrise?.[i]),set=minutes(d?.sunset?.[i])
+  let phase
+  if(n===null)phase=w.is_day===0?'night':w.is_day===1?'morning':null
+  else if(rise!==null&&set!==null&&rise<set)phase=n<rise-25||n>=set+35?'night':n>=set-65?'evening':n<720?'morning':'afternoon'
+  else phase=w.is_day===0?'night':n>=1020?'evening':n>=720?'afternoon':'morning'
+  view.dataset.wsSky=scenes[c]
+  if(phase)view.dataset.wsPhase=phase;else delete view.dataset.wsPhase
  }
  function paintIcon(target,key){
   const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -176,7 +182,7 @@
  function draw(data,direct){
   const w=data.current||{},d=data.daily||{},h=data.hourly||{}
   lastForecastOnly=!!data.forecastOnly;lastCurrent=w
-  showCurrent(w);paintSky(w)
+  showCurrent(w);paintSky(w,d)
   range.textContent='H: '+unitTemp(d.temperature_2m_max?.[0])+'   L: '+unitTemp(d.temperature_2m_min?.[0])
   const direction=Number.isFinite(w.wind_direction_10m)?((w.wind_direction_10m%360)+360)%360:null
   needle.hidden=direction===null;needle.style.setProperty('--ws-wind-angle',(direction??0)+'deg')
