@@ -463,6 +463,7 @@ export default {async fetch(req,env={}){
     if(q.get('kind')==='local-publishers')return send(await countyPublisherNews(lat,lon,q.get('city')||''))
     if(q.get('kind')==='sitemap-publishers')return send(await sitemapPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='civic-updates')return send(await civicUpdates(lat,lon,q.get('city')||'',q.get('state')||''))
+    if(q.get('kind')==='perigon-fallback')return send(await perigonFallback(req,env,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='regional-backup')return send(await regionalNewsBackup(lat,lon,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='scout-publishers')return send(await discoverPublisherArticles(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='broadcast-publishers')return send(await broadcastPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))

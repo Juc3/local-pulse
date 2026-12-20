@@ -1203,3 +1203,81 @@ assert(unseeded.stateTeams.some(x=>x.homeState==='AZ'&&x.homeCity!=='Flagstaff')
 assert.match(eventUi,/State Teams ·/)
 global.fetch=priorTeamCatalogFetch
 console.log('Verified official St. Louis and Coastal Carolina teams even without games, and labeled Tennessee teams outside Knoxville')
+// Run the actual Alerts script, then open the same popover as the bell.
+const alertsHtml=await (await get('/')).text()
+assert.match(alertsHtml, /id="alertBtn"[^>]*aria-expanded="false"/)
+assert.match(alertsHtml, /src="\/?alerts-popover\.js\?v=/)
+const schoolPopover=await (await get('/alerts-popover.js')).text()
+const makeAlertNode=(tag,text='',cls='')=>({
+ tag,textContent:text,cls,children:[],attributes:{},classList:{add(){},remove(){}},style:{setProperty(){}},isConnected:true,
+ append(...children){this.children.push(...children)},replaceChildren(){this.children=[]},
+ setAttribute(key,value){this.attributes[key]=value},removeAttribute(key){delete this.attributes[key]},
+ closest(){return null},getBoundingClientRect(){return {left:300,right:344,top:20,bottom:64,width:44}},
+ focus(){this.focused=true},contains(child){return this===child||this.children.some(e=>e.contains(child))}
+})
+const schoolBell=makeAlertNode('button'), schoolBody=makeAlertNode('body'), alertHandlers={}
+const schoolContext={
+ $:()=>schoolBell,node:makeAlertNode,URL,alerts:[],busy:false,prefs:{},areaName:'',areaState:'',
+ has:()=>Boolean(schoolContext.prefs.lat),
+ document:{body:schoolBody,documentElement:{clientWidth:390},querySelectorAll:()=>[],addEventListener:(key,cb)=>{alertHandlers[key]=cb}},
+ window:{innerHeight:844,addEventListener(){}}, requestAnimationFrame(){return 1}
+}
+runInNewContext(schoolPopover,schoolContext)
+const schoolBubble=schoolBody.children[0]
+const schoolPanel=schoolBubble.children[0].children[1]
+const [,schoolAction,schoolCaption]=schoolPanel.children
+schoolBell.onclick({detail:1})
+assert.equal(schoolBubble.hidden,false)
+assert.equal(schoolBell.attributes['aria-expanded'],'true')
+assert.equal(schoolAction.hidden,true)
+Object.assign(schoolContext.prefs,{lat:38.63,city:'St. Louis',state:'MO'})
+alertHandlers['pulse:alerts-location']()
+assert.equal(schoolAction.href,'https://www.slps.org/community/inclement-weather-and-emergency-guidelines')
+assert.match(schoolAction.textContent,/Official guidance/)
+assert.match(schoolCaption.textContent,/Check your district for current status/)
+schoolContext.prefs.state='Michigan'
+alertHandlers['pulse:alerts-status']({detail:'checking'})
+assert.equal(new URL(schoolAction.href).searchParams.get('q'),'school district closings and delays in St. Louis, Michigan')
+assert.equal(schoolAction.textContent,'Search school closures')
+schoolBell.onclick({detail:1})
+assert.equal(schoolBubble.hidden,true)
+schoolBell.onclick({detail:0})
+assert.equal(schoolBubble.hidden,false)
+alertHandlers.keydown({key:'Escape',preventDefault(){},stopImmediatePropagation(){}})
+assert.equal(schoolBubble.hidden,true)
+assert.equal(schoolBell.focused,true)
+console.log('Alerts bell opens location-specific school-closure links; verified district, same-name state, no-location, toggle and Escape passed.')
+const realFetchBeforePerigon=global.fetch
+let licensedLookups=0
+const fakeApiKey='local-unit-test-not-a-real-key'
+const perigonTestPath='/api/news-agent?kind=perigon-fallback&lat=38.63&lon=-90.20&radius=25&city=St.%20Louis&state=Missouri'
+global.fetch=async (input,init)=>{
+ licensedLookups++
+ const u=new URL(input)
+ assert.equal(u.origin,'https://api.perigon.io')
+ assert.equal(u.searchParams.get('city'),'St. Louis')
+ assert.equal(u.searchParams.get('state'),'MO')
+ assert.equal(u.searchParams.has('apiKey'),false)
+ assert.equal(init.headers['x-api-key'],fakeApiKey)
+ const article=(title,url)=>({title,url,pubDate:new Date().toISOString(),source:{domain:'example.org'},content:'Never forwarded'})
+ return Response.json({articles:[
+  article('St. Louis museum adds weekend hours','https://example.org/museum/'),
+  article('St. Louis, Michigan updates bus route','https://example.org/michigan/'),
+  article('Coastal surf forecast','https://example.org/surf/'),
+  article('St. Louis park is restored','https://unmatched.example/roads/')
+ ]})
+}
+const offPerigon=await (await get(perigonTestPath)).json()
+assert.equal(offPerigon.reason,'not-configured')
+assert.equal(licensedLookups,0)
+const envLicensed={PERIGON_API_KEY:fakeApiKey,PERIGON_MODE:'licensed-public'}
+const licensed=await (await worker.fetch(new Request('https://local.test'+perigonTestPath),envLicensed)).json()
+assert.deepEqual(licensed.items.map(x=>x.title),['St. Louis museum adds weekend hours'])
+assert(!('content' in licensed.items[0]))
+assert.equal(JSON.stringify(licensed).includes(fakeApiKey),false)
+await worker.fetch(new Request('https://local.test'+perigonTestPath),envLicensed)
+assert.equal(licensedLookups,1)
+assert.match(localSourceJs,/!hasReportedLocal\(items\)[^]*?kind:'perigon-fallback'/)
+assert.match(localSourceJs,/!licensedFallback\?\.items\?\.length\)regionalNews=/)
+global.fetch=realFetchBeforePerigon
+console.log('Perigon fallback stays off without permission; tested local filter, case-safe cache and server-only key')

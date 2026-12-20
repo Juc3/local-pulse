@@ -212,11 +212,11 @@ async function scan(){
  lastArea=key
  const providers=publishersFor(prefs)
  let area=null,countyNews=null,broadcastNews=null,sitemapNews=null,received=[]
- let scoutNews=null,civicNews=null,regionalNews=null
+ let scoutNews=null,civicNews=null,regionalNews=null,licensedFallback=null
  function update(final=false){
   if(v!==version)return
   const seen=new Set()
-  const fresh=[...received,...(scoutNews?.items||[]),...(civicNews?.items||[]),...(sitemapNews?.items||[]),...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[])]
+  const fresh=[...received,...(scoutNews?.items||[]),...(civicNews?.items||[]),...(sitemapNews?.items||[]),...(broadcastNews?.items||[]),...(countyNews?.items||[]),...(area?.items||[]),...(licensedFallback?.items||[])]
   const lastLocal=cachedRows.filter(x=>x.category!=='regional'&&Date.now()-x.time<86400000*7)
   items=[...fresh,...lastLocal,...(regionalNews?.items||[])].filter(x=>{
    const k=x.title.toLowerCase().replace(/[^a-z0-9]/g,'')
@@ -300,6 +300,7 @@ async function scan(){
   if(previewGps&&prefs.gps&&areaName)put('weatherPlace',[areaName,areaState].filter(Boolean).join(', '))
  }
  if(v!==version)return
+ if(p)document.dispatchEvent(new Event('pulse:alerts-location'))
  let result=await api('news-agent',{city:p?.city||'',state:p?.state||''}).catch(()=>null)
  if(v!==version)return
  area=result||{items:[],towns:[],outlets:[],warnings:['Regional search unavailable.']}
@@ -307,7 +308,9 @@ async function scan(){
  await Promise.all([...direct,publisherLookup,broadcastLookup,sitemapLookup,scoutLookup,civicLookup,weather,check]);if(v!==version)return
  const hasReportedLocal=rows=>rows.some(x=>!x.official&&x.category!=='regional')
  if(p?.city&&p.state&&!hasReportedLocal(items)){
-  regionalNews=await api('news-agent',{kind:'regional-backup',city:p.city,state:p.state}).catch(()=>null)
+  licensedFallback=await api('news-agent',{kind:'perigon-fallback',city:p.city,state:p.state}).catch(()=>null)
+  if(v!==version)return
+  if(!licensedFallback?.items?.length)regionalNews=await api('news-agent',{kind:'regional-backup',city:p.city,state:p.state}).catch(()=>null)
   if(v!==version)return
  }
  update(true);log($('summary').textContent);news.warnings.forEach(log)
