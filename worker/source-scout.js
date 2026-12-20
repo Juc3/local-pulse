@@ -29,7 +29,7 @@ function scoutFeedRegistry(){
 }
 let scoutRegistry
 async function scoutSearchPublishers(city,state,variant=''){
- const query=variant==='channels'?'local news channel in '+city+', '+state:city+' '+state+variant
+ const query=variant==='channels'?'local news channel in '+city+', '+state:variant==='events'?'local events calendar in '+city+', '+state:typeof variant==='number'?'events near '+city+', '+state+' within '+variant+' miles':variant==='sports'?'local sports games and team schedules in '+city+', '+state:city+' '+state+variant
  const q=new URLSearchParams({format:'rss',q:query})
  const endpoint=new URL('https://www.bing.com/news/search?'+q)
  const result=await readStationRss(endpoint,'bing.com')

@@ -261,6 +261,47 @@ function gardenRows(raw){
   return [{type:'community',title,start,end,hasTime:false,multiDay:true,timing:date,venue:'Denver Botanic Gardens, York Street',market:denverGardens.market,source:denverGardens.name,url:'https://www.botanicgardens.org'+path,price:''}]
  })
 }
+const discoveredCalendar={name:'Analog public events',url:'https://analog.directory/',market:'discovered'}
+const discoverySlug=/^[a-z0-9][a-z0-9-]{0,119}$/
+function isoEventTime(raw){
+ return typeof raw==='string'&&/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)$/.test(raw)?Date.parse(raw):NaN
+}
+function discoveredEventRows(e,rows,{lat,lon,r,at}){
+ return rows.slice(0,18).flatMap(x=>{
+  if(!x||x.status&&x.status!=='scheduled')return []
+  const p=x.location||e.location,la=Number(p?.latitude),lo=Number(p?.longitude)
+  if(p?.mode!=='in_person'||p.country!=='US'||p.latitude==null||p.longitude==null||!Number.isFinite(la)||!Number.isFinite(lo)||Math.abs(la)>90||Math.abs(lo)>180||miles(lat,lon,la,lo)>r)return []
+  const title=eventText(e.title),venue=eventText(p.placeName||p.formatted||p.address),eventCity=eventText([p.city,p.state].filter(Boolean).join(', '))
+  const start=isoEventTime(x.startsAt),end=isoEventTime(x.endsAt)
+  if(!title||!venue||!eventCity||!Number.isFinite(start)||start<at||start>at+31*86400000||/\b(?:canceled|cancelled)\b/i.test(title))return []
+  let url='https://analog.directory/events/'+e.slug
+  try{const link=new URL(e.externalUrl);if(link.protocol==='https:'&&!link.username&&!link.password)url=link.href}catch{}
+  const tz=x.timezone||e.timezone
+  let timing
+  if(typeof tz==='string'&&tz.length<=64)try{
+   timing=new Intl.DateTimeFormat('en-US',{timeZone:tz,weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(start)
+  }catch{}
+  if(!timing)timing=new Intl.DateTimeFormat('en-US',{timeZone:'UTC',weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit',timeZoneName:'short'}).format(start)
+  const sport=inferEventSport({title}),type=sport?'sports':/\b(?:concert|live music|recital)\b/i.test(title)?'music':'community'
+  return [{type,title,start,end:Number.isFinite(end)&&end>=start?end:null,hasTime:true,timing,venue,eventCity,market:discoveredCalendar.market,source:discoveredCalendar.name,url,price:'',eventPoint:[la,lo],...(sport?{sport}:{})}]
+ })
+}
+async function discoverLocalEvents(lat,lon,r,at){
+ const base='https://api.analog.host/directory/events'
+ // Send only approximate coordinates upstream; check each returned venue against the actual chosen radius.
+ const la=lat.toFixed(2),lo=lon.toFixed(2),day=new Date(at).toISOString().slice(0,10)
+ const parameters=new URLSearchParams({latitude:la,longitude:lo,radiusMeters:Math.ceil(r*1609.344+900),startsAfter:day+'T00:00:00Z',startsBefore:new Date(at+31*86400000).toISOString(),hitsPerPage:'30'})
+ const data=await cached('analog:'+la+':'+lo+':'+r+':'+day,600000,()=>read(base+'?'+parameters,3800))
+ if(!Array.isArray(data?.data?.items))throw Error('Event discovery unavailable')
+ const candidates=data.data.items.slice(0,30).filter(e=>e&&discoverySlug.test(e.slug||''))
+ const options={lat,lon,r,at}
+ const singles=candidates.filter(e=>!e.isRecurring).flatMap(e=>discoveredEventRows(e,[e],options))
+ const recurring=await Promise.all(candidates.filter(e=>e.isRecurring).slice(0,4).map(async e=>{
+  const d=await cached('analog-event:'+e.slug,600000,()=>read(base+'/'+e.slug,2700)).catch(()=>null)
+  return Array.isArray(d?.data?.occurrences)?discoveredEventRows(e,d.data.occurrences,options).slice(0,2):[]
+ }))
+ return [...singles,...recurring.flat()]
+}
 export async function localEvents(lat,lon,r,at=Date.now()){
  const maxDistance=Math.max(r,100),sources=[]
  const selected=new Map(Object.entries(eventMarkets).map(([id,m])=>[id,miles(lat,lon,m.lat,m.lon)]))
@@ -269,7 +310,7 @@ export async function localEvents(lat,lon,r,at=Date.now()){
   {host:'astateredwolves.com',market:'jonesboro',city:'Jonesboro',source:'Arkansas State Athletics',link:'https://astateredwolves.com/calendar'},
   {host:'gotigersgo.com',market:'memphis',city:'Memphis',source:'Memphis Athletics',link:memphisCalendar}
  ]
- const incoming=[]
+ const incoming=[[discoveredCalendar.name,discoveredCalendar.url,()=>discoverLocalEvents(lat,lon,r,at),discoveredCalendar.market]]
  const connect=(source,parser,json=false)=>{if(use(source.market))incoming.push([source.name,source.link,()=>cached('lp-event:'+source.name,720000,async()=>parser(await read(source.url||source.link,5500,json))),source.market])}
  connect(libraryBCS,bcsLibraryRows)
  connect(bryanCalendar,raw=>bryanRows(raw,at))
@@ -291,15 +332,15 @@ export async function localEvents(lat,lon,r,at=Date.now()){
  const live=(await Promise.all(incoming.map(async([name,url,load,market])=>{
   try{const list=await load();return {name,url,market,status:'connected',list}}catch{return {name,url,market,status:'unavailable',list:[]}}
  })))
- for(const s of live)sources.push({name:s.name,url:s.url,status:s.status,zone:selected.get(s.market)<=r?'local':'drive'})
+ for(const s of live)sources.push({name:s.name,url:s.url,status:s.status,zone:s.market==='discovered'||selected.get(s.market)<=r?'local':'drive'})
  if(use('jonesboro'))sources.push({name:'Craighead County Jonesboro Public Library',url:'https://www.libraryinjonesboro.org/events/',status:'checked listings'})
  const nowDay=eventDay(at), upper=at+31*86400000
  const seen=new Set(), passed=[]
  for(const e of [...live.flatMap(s=>s.list),...checkedEvents]){
-  if(!use(e.market)||e.start>upper)continue
+  if((e.market!=='discovered'&&!use(e.market))||e.start>upper)continue
   if(e.type==='result'?(at-e.start>10*86400000):(!e.hasTime?eventDay(e.multiDay?e.end:e.start)<nowDay:((e.end??e.start+2*3600000)<at)))continue
   const norm=e.title.toLowerCase().replace(/[^a-z0-9]+/g,' ')
-  const key=[e.market,e.type,e.start,norm].join('|')
+  const key=[e.eventCity||e.market,e.type,e.start,norm].join('|')
   if(seen.has(key))continue;seen.add(key);passed.push(e)
  }
  const results=[]
@@ -307,8 +348,8 @@ export async function localEvents(lat,lon,r,at=Date.now()){
   const d=e.eventPoint?miles(lat,lon,...e.eventPoint):selected.get(e.market), market=eventMarkets[e.market]
   if(d>maxDistance)continue
   const {listedTickets,eventPoint,eventCity,...entry}=e, ticketUrl=sportsTicketLink(e,at)
-  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:eventCity||market.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
+  results.push({...entry,...(ticketUrl?{ticketUrl}:{}),city:eventCity||market?.name,zone:d<=r?'local':'drive',distance:Math.round(d),distanceKind:e.eventPoint?'venue, straight line':'city center, straight line'})
  }
  results.sort((a,b)=>(a.start??Infinity)-(b.start??Infinity))
- return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:live.some(s=>s.status==='unavailable')||!incoming.length,hasCalendarSources:incoming.length>0,localCalendars:live.filter(s=>selected.get(s.market)<=r).length,localCalendarsReached:live.filter(s=>selected.get(s.market)<=r&&s.status==='connected').length}
+ return {events:results.slice(0,90),sources,scope:'Calendars near the selected area',timeZone:eventTimeZone,verifiedAsOf,limited:live.some(s=>s.status==='unavailable'),hasCalendarSources:live.some(s=>s.market!=='discovered'),discovery:live[0].status,localCalendars:live.filter(s=>selected.get(s.market)<=r).length,localCalendarsReached:live.filter(s=>selected.get(s.market)<=r&&s.status==='connected').length}
 }

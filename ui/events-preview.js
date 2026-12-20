@@ -1,5 +1,5 @@
 // Restaurants Near Me uses an on-demand device fix, never the saved news area.
-async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocation,request=fetch){
+async function currentDevicePoint(gps=globalThis.navigator?.geolocation){
  if(!gps)throw Object.assign(Error('Device location is unavailable'),{locationFailure:'unavailable'})
  const coordinate=await new Promise((resolve,reject)=>{
   gps.getCurrentPosition(({coords})=>resolve(coords),error=>reject(Object.assign(Error('Device location was not provided'),{locationFailure:error?.code===1?'denied':'unavailable'})),
@@ -7,7 +7,10 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
  })
  if(!Number.isFinite(coordinate?.latitude)||!Number.isFinite(coordinate?.longitude)||Math.abs(coordinate.latitude)>90||Math.abs(coordinate.longitude)>180)
   throw Object.assign(Error('Invalid device location'),{locationFailure:'unavailable'})
- const query=new URLSearchParams({lat:coordinate.latitude.toFixed(4),lon:coordinate.longitude.toFixed(4),radius})
+ return {lat:coordinate.latitude.toFixed(4),lon:coordinate.longitude.toFixed(4)}
+}
+async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocation,request=fetch){
+ const query=new URLSearchParams({...await currentDevicePoint(gps),radius})
  const response=await request('/api/restaurants-nearby?'+query,{cache:'no-store',signal:AbortSignal.timeout(12000)})
  if(!response.ok)throw Error('Restaurant source unavailable')
  return response.json()
@@ -47,7 +50,8 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
  back.onclick=()=>detail.close()
  const locationLine=mk('div','','ev-area'), area=mk('p'), choose=button('Change area')
  choose.onclick=()=>{detail.close();setLocationPanel(true,true)}
- locationLine.append(area,choose)
+ const useNear=button('Events Near Me');useNear.setAttribute('aria-pressed','false')
+ locationLine.append(area,choose,useNear)
  const filterRow=mk('nav','','ev-filters');filterRow.setAttribute('aria-label','Event filters')
  const refresh=button('Refresh listings'), summary=mk('p','','ev-summary');summary.setAttribute('role','status')
  const local=mk('section','','ev-section'), nearby=mk('section','','ev-section'), details=mk('details','','ev-sources')
@@ -62,7 +66,7 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
  detail.append(content)
  if(fullAppPreview)pinInsideMainPage(detail)
  if(eventDock)detail.append(eventDock)
- let data=null,mode='weekend',job=0,sportMode='local-sports'
+ let data=null,mode='weekend',job=0,sportMode='local-sports',deviceEventMode=false,deviceEvents=null,deviceEventRun=0
  const syncMySports=mySports.mount(sportsPanel,()=>detail.open&&!sportsPanel.hidden,()=>detail.close())
  const options=[['weekend','This weekend'],['all','Upcoming'],['sports','Sports']]
  options.push(...(fullAppPreview?[['restaurants','Near Me restaurants']]:[['opening','New & upcoming'],['nearest','Restaurants Near Me']]))
@@ -73,7 +77,7 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   if(id==='local-sports'||id==='my-sports')sportMode=id
   mode=id==='sports'?sportMode:id==='restaurants'?(isRestaurant()?mode:'nearest'):id
   if(wasNearest&&mode!=='nearest'){++nearestRun;nearest=null}
-  draw();if(mode==='nearest'&&!wasNearest)loadNearest();if(mode==='my-sports')syncMySports()
+  draw();if(mode==='nearest'&&!wasNearest)loadNearest();if(mode==='my-sports')syncMySports();if(mode==='local-sports')void prefetchLocalSports()
  }
  const chipPaths={
   weekend:'M5 5h14a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Zm2-2v5m10-5v5M3 11h18m-14 5h3m4 0h3',
@@ -237,7 +241,45 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   restaurantNav.hidden=!fullAppPreview||!isRestaurant()
   for(const [id,b] of filters)b.setAttribute('aria-pressed',String(id==='restaurants'?isRestaurant():id==='sports'?inSports:id===mode))
   for(const [id,b] of restaurantFilters)b.setAttribute('aria-pressed',String(id===mode))
-  const [from,to]=dates(), list=(data?.events||[]).filter(e=>{
+  const teamMode=mode==='local-sports', sportsScope=teamLocationKey()
+  const sportState=teamMode&&localSportScout?.key===sportsScope?localSportScout:null
+  refresh.textContent=teamMode?'Search teams again':'Search listings again'
+  useNear.hidden=inSports||isRestaurant()
+  useNear.textContent=deviceEventMode?'Use selected city':'Events Near Me'
+  useNear.setAttribute('aria-pressed',String(deviceEventMode))
+  if(teamMode){
+   nearby.hidden=true;details.hidden=true;proximity.hidden=true;local.hidden=false;refresh.hidden=false
+   refresh.disabled=!!sportState?.pending
+   const rows=sportState?.response?.teams||[], stateRows=sportState?.response?.stateTeams||[]
+   local.replaceChildren(mk('h2','Local Teams'))
+   if(!rows.length)local.append(mk('p',!has()?'Choose a city to find its teams.':!sportState||sportState.pending?'Looking up teams for this city…':!sportState.response?'Team sources couldn’t load. Try Refresh listings.':'No teams verified for this city yet.','ev-empty'))
+   const card=team=>{
+    const item=mk('article','','ev-card'),icon=Object.hasOwn(sportIcons,team.sport)?sportIcons[team.sport]:null
+    const tag=mk('span',icon?.[0]||'Sports','ev-tag ev-sport-tag')
+    tag.prepend(chipIcon('sports',icon?.[1]??chipPaths.sports))
+    const label=mk('h3',team.name)
+    item.append(tag,label,mk('p',[team.league,team.homeCity+', '+team.homeState].filter(Boolean).join(' · '),'ev-place'),safeLink(team.association==='NCAA school directory'?'School website':'Team page',team.url))
+    return item
+   }
+   local.append(...rows.map(card))
+   if(!rows.length&&has()&&!sportState?.pending)local.append(safeLink('Browse the official NCAA school directory','https://www.ncaa.org/about-us/membership-directory/'))
+   if(stateRows.length){
+    local.append(mk('h2','State Teams · '+sportState.response.state))
+    local.append(mk('p','These teams are in your state, not in your selected city.','ev-empty'),...stateRows.map(card))
+   }
+   summary.textContent=rows.length||stateRows.length?'League and school sources. NCAA directory snapshot: '+(sportState.response.sourceSeason||'not dated')+'.':''
+   return
+  }
+  const showingDevice=deviceEventMode&&!isRestaurant()&&!inSports
+  const shown=showingDevice?deviceEvents?.data:data
+  if(showingDevice&&!shown){
+   local.hidden=false;nearby.hidden=true;details.hidden=true;proximity.hidden=true;refresh.hidden=false;refresh.disabled=!!deviceEvents?.loading
+   group(local,'Events Near Me',[],deviceEvents?.error||'Checking your device location and looking for events…')
+   summary.textContent=''
+   return
+  }
+  const currentEvents=shown?.events||[]
+  const [from,to]=dates(), list=currentEvents.filter(e=>{
    if(mode==='opening')return e.type==='opening'
    if(mode==='local-sports')return e.type==='sports'||e.type==='result'
    if(mode==='weekend')return e.type!=='result'&&e.type!=='opening'&&(e.multiDay?iso(e.end)>=from:iso(e.start)>=from)&&iso(e.start)<=to
@@ -246,27 +288,27 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   if(mode==='local-sports')list.sort((a,b)=>Number(a.type==='result')-Number(b.type==='result')||a.start-b.start)
   const h=mode==='opening'?'New & upcoming restaurants':mode==='local-sports'?'Local sports':mode==='all'?'Upcoming nearby':'This weekend nearby'
   const ls=list.filter(x=>x.zone==='local'), rs=list.filter(x=>x.zone==='drive')
-  group(local,h,ls,data?(data.localCalendars===0?'No event calendar is connected inside your radius.':data.localCalendarsReached===0?'Local calendars didn’t respond.':'No matching listings from the local calendars checked.'):'')
-  group(nearby,'Worth the drive',rs,data?'No matching listings outside your radius.':'')
-  if(data&&!ls.length&&!rs.length){
-   for(const office of data.civicCalendars||[]){
+  group(local,h,ls,shown?(shown.discovery==='connected'?'No matching listings from the sources checked.':shown.localCalendarsReached===0?'No local source returned listings.':'No matching listings from the local calendars checked.'):'')
+  group(nearby,'Worth the drive',rs,shown?'No matching listings outside your radius.':'')
+  if(shown&&!ls.length&&!rs.length){
+   for(const office of shown.civicCalendars||[]){
     const link=mk('a',office.name+(office.calendar?' · Calendar':' · Official website'));link.href=office.calendar||office.website;link.target='_blank';link.rel='noopener noreferrer';
     const card=mk('p','', 'ev-empty');card.append(link);local.append(card)
    }
   }
-  nearby.hidden=!data||!rs.length
-  local.hidden=!data
-  details.hidden=!data
+  nearby.hidden=!rs.length
+  local.hidden=!shown
+  details.hidden=!shown
   proximity.hidden=mode!=='nearest'
   if(mode==='my-sports'){local.hidden=true;nearby.hidden=true;details.hidden=true;refresh.hidden=true;summary.textContent='';return}
   if(mode==='nearest'){local.hidden=true;nearby.hidden=true;details.hidden=true;renderNearest();return}
   refresh.hidden=false
-  if(data){
-   summary.textContent=data.saved?'Showing recently loaded listings. The latest refresh didn’t finish.':data.localCalendars===0?'No calendar connected inside your radius. Listings under Worth the drive are farther away.':data.localCalendarsReached===0?'Local calendars didn’t respond. Check the source links below.':data.limited?'Showing results from the calendars that responded. Some sources didn’t refresh.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
-   details.open=!!(data.sources?.length&&!ls.length&&(data.limited||!data.localCalendarsReached||!list.length))
+  if(shown){
+   summary.textContent=showingDevice?'Within '+prefs.radius+' miles of your device location.':shown.saved?'Showing recently loaded listings. The latest refresh didn’t finish.':shown.localCalendarsReached===0&&shown.discovery!=='connected'?'No local source responded. Check the source links below or refresh.':shown.limited?'Some sources didn’t refresh. Any listings shown are from sources that responded.':'From linked local sources. Confirm times, prices, and cancellations before leaving.'
+   details.open=!!(shown.sources?.length&&!ls.length&&(shown.limited||!shown.localCalendarsReached||!list.length))
    while(details.children.length>1)details.lastElementChild.remove()
-   details.append(mk('p',data.scope+' · Radius uses straight-line distance to the venue or city center. This is not a complete calendar.'))
-   for(const s of data.sources||[]){
+   details.append(mk('p',shown.scope+' · Radius uses straight-line distance to the venue or city center. This is not a complete calendar.'))
+   for(const s of shown.sources||[]){
     const x=mk('p');const a=mk('a',s.name);a.href=s.url;a.target='_blank';a.rel='noopener noreferrer';x.append(a,document.createTextNode(' · '+s.status));details.append(x)
    }
   }
@@ -285,11 +327,12 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   }
   try{
    let got
-   try{got=await api('news-agent',{kind:'events'})}
-   catch{if(run!==job||key!==areaKey()||!detail.open)return;got=await api('local-events')}
+   const selected={city:prefs.city||areaName,state:prefs.state||areaState}
+   try{got=await api('news-agent',{kind:'events',...selected})}
+   catch{if(run!==job||key!==areaKey()||!detail.open)return;got=await api('local-events',selected)}
    if(run===job&&key===areaKey()&&detail.open){
-    data=got.localCalendars>0&&!got.localCalendarsReached&&restore()||got
-    if(got.localCalendarsReached&&got.events?.some(x=>x.zone==='local')){
+    data=!got.events?.length&&got.localCalendars>0&&!got.localCalendarsReached&&restore()||got
+    if((got.localCalendarsReached||got.discovery==='connected')&&got.events?.some(x=>x.zone==='local')){
      if(eventSnapshots.size>=5)eventSnapshots.delete(eventSnapshots.keys().next().value)
      eventSnapshots.set(key,{at:Date.now(),data:got})
     }
@@ -305,7 +348,45 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   finally{if(run===job)refresh.disabled=false}
  }
  function safeLink(label,url){const a=mk('a',label);a.href=url;a.target='_blank';a.rel='noopener noreferrer';return a}
- const areaKey=()=>[prefs.lat,prefs.lon,prefs.radius].join(':')
+ const areaKey=()=>[prefs.lat,prefs.lon,prefs.radius,prefs.city||areaName,prefs.state||areaState].join(':')
+ let localSportScout=null
+ const teamLocationKey=()=>[prefs.city||areaName,prefs.state||areaState].join(':')
+ async function loadEventsNearDevice(){
+  const run=++deviceEventRun,radius=prefs.radius
+  deviceEvents={loading:true};draw()
+  try{
+   const position=await currentDevicePoint()
+   if(run!==deviceEventRun||!detail.open||!deviceEventMode)return
+   const response=await fetch('/api/news-agent?'+new URLSearchParams({kind:'nearby-events',...position,radius}),{cache:'no-store',signal:AbortSignal.timeout(18000)})
+   if(!response.ok)throw Error('Event listings unavailable')
+   const data=await response.json()
+   if(run!==deviceEventRun||!detail.open||!deviceEventMode)return
+   deviceEvents={data};draw()
+  }catch(error){
+   if(run!==deviceEventRun||!detail.open||!deviceEventMode)return
+   deviceEvents={error:error.locationFailure==='denied'?'Allow location access in your browser to see events near you.':'Device location or nearby listings were unavailable. Try Refresh listings.'};draw()
+  }
+ }
+ useNear.onclick=()=>{
+  deviceEventMode=!deviceEventMode
+  if(deviceEventMode){void loadEventsNearDevice();return}
+  ++deviceEventRun;deviceEvents=null;draw()
+ }
+ async function prefetchLocalSports(force=false){
+  if(!has()||previewLocationPending)return
+  const city=prefs.city||areaName,state=prefs.state||areaState
+  if(!city||!state)return
+  const key=teamLocationKey()
+  if(!force&&localSportScout?.key===key&&(localSportScout.pending||Date.now()-localSportScout.at<180000))return
+  const request={key,at:Date.now(),pending:true,response:null}
+  localSportScout=request
+  if(detail.open&&mode==='local-sports')draw()
+  const result=await api('news-agent',{kind:'local-sports',city,state,...(force?{refresh:'1'}:{})}).catch(()=>null)
+  if(localSportScout!==request||key!==teamLocationKey())return
+  request.pending=false;request.response=result
+  if(detail.open&&mode==='local-sports')draw()
+ }
+
  let nearest=null,nearestRun=0,last=areaKey()
  function renderNearest(){
   proximity.replaceChildren(mk('h2','Restaurants Near Me'))
@@ -341,19 +422,21 @@ async function restaurantsFromDevice(radius,gps=globalThis.navigator?.geolocatio
   }
   renderNearest()
  }
- detail.addEventListener('close',()=>{activeDirections?.(false);activeDirections=null;++nearestRun;nearest=null;proximity.replaceChildren()})
+ detail.addEventListener('close',()=>{activeDirections?.(false);activeDirections=null;++nearestRun;nearest=null;++deviceEventRun;deviceEventMode=false;deviceEvents=null;proximity.replaceChildren()})
  function show(){
   if(detail.open)return
   detail.showModal();detail.scrollTop=0;last=areaKey();load()
   if(mode==='nearest')loadNearest();if(mode==='my-sports')syncMySports()
  }
  open.onclick=show
- refresh.onclick=()=>mode==='nearest'?loadNearest(true):load()
+ refresh.onclick=()=>{if(mode==='nearest')return loadNearest(true);if(mode==='local-sports')return prefetchLocalSports(true);if(deviceEventMode&&!isRestaurant()&&mode!=='my-sports')return loadEventsNearDevice();return load()}
  document.addEventListener('pulse:preview-area-ready',()=>{if(detail.open){last=areaKey();load();if(mode==='nearest')loadNearest()}else if(direct)show()},{once:true})
  document.addEventListener('pulse:feed-render',()=>{
+  void prefetchLocalSports()
   if(previewLocationPending||!detail.open||!has())return
   const next=areaKey()
-  if(last!==next){last=next;load()}
+  if(last!==next){last=next;if(deviceEventMode&&!isRestaurant()&&mode!=='local-sports'&&mode!=='my-sports')void loadEventsNearDevice();else load()}
  })
+ void prefetchLocalSports()
  if(direct&&!previewLocationPending)show()
 })()

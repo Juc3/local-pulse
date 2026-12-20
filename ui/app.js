@@ -136,8 +136,8 @@ function render(){
   const missing=!busy&&filter!=='alerts'&&!news?.success
   const status=node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Location saved, but news sources didn’t respond.','status-banner')
   feed.append(status)
-  if(missing){
-   const retry=node('button','Retry headlines','filter');retry.type='button';retry.onclick=()=>{if(!busy)void scan()};feed.append(retry)
+  if(!busy&&filter!=='alerts'&&(missing||filter==='news'||filter==='all'||filter==='government')){
+   const retry=node('button','Search again','filter');retry.type='button';retry.onclick=()=>{if(!busy)void scan()};feed.append(retry)
   }
  }
 }

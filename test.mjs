@@ -821,7 +821,7 @@ assert.equal(localSourceFn({lat:38.65,lon:-90.4,radius:25,city:'',state:''}).map
 assert.equal(localSourceFn({lat:43.4,lon:-84.61,radius:25,city:'Saint Louis',state:'Michigan'}).length,0)
 assert.equal(localSourceFn({lat:44.98,lon:-93.27,radius:25,city:'Minneapolis',state:'Minnesota'}).length,0)
 assert.match(localSourceJs,/Location saved, but news sources didn’t respond/)
-assert.match(localSourceJs,/Retry headlines/)
+assert.match(localSourceJs,/Search again/)
 const restoreLocalRSS=global.fetch
 const localFetches=[]
 global.fetch=async (url)=>{
@@ -882,9 +882,9 @@ assert(csEvents.sources.some(s=>s.name==='KAMU Community Calendar'&&s.status==='
 assert(csEvents.sources.some(s=>s.url==='https://visit.cstx.gov/events/'))
 const csUncovered=await (await get('/api/news-agent?kind=events&lat=39.7392&lon=-104.9903&radius=25')).json()
 assert.deepEqual(csUncovered.events,[]);assert.equal(csUncovered.localCalendars,2);assert.equal(csUncovered.localCalendarsReached,0)
-assert.deepEqual(checkedEventHosts.sort(),['calendar.tamu.edu','calendar.tamu.edu','tockify.com','www.destinationbryan.com','www.destinationbryan.com','www.denvergov.org','www.botanicgardens.org'].sort())
+assert.deepEqual(checkedEventHosts.sort(),['api.analog.host','api.analog.host','api.analog.host','calendar.tamu.edu','calendar.tamu.edu','tockify.com','www.destinationbryan.com','www.destinationbryan.com','www.denvergov.org','www.botanicgardens.org'].sort())
 global.fetch=saveEventFetch
-assert(eventUi.includes("api('news-agent',{kind:'events'})"))
+assert(eventUi.includes("api('news-agent',{kind:'events',...selected})"))
 assert.match(eventUi,/key===areaKey\(\)&&detail.open/)
 console.log('Events switch to independent library listings when KAMU fails and reject out-of-area results')
 
@@ -1135,3 +1135,71 @@ assert.deepEqual(usingDevice,{places:[]})
 await assert.rejects(getDeviceRestaurants(15,{getCurrentPosition(ok,err){err({code:1})}},async()=>{liveRestaurantCalls++}),e=>e.locationFailure==='denied')
 assert.equal(liveRestaurantCalls,1)
 console.log('Restaurants Near Me requires a fresh device fix; denied permission never searches the saved city')
+
+const savedEventScoutFetch=global.fetch
+const eventDiscoveryQueries=[]
+const future=new Date(Date.now()+86400000).toISOString().replace(/\.\d+Z$/,'Z')
+const calendarStamp=future.replace(/[-:]/g,'')
+global.fetch=async raw=>{
+ const u=new URL(raw)
+ if(u.hostname==='www.bing.com'){
+  eventDiscoveryQueries.push(u.searchParams.get('q'))
+  return new Response('<rss><channel><item><title>Brookings Calendar</title><link>https://cityofbrookings-sd.gov/Calendar.aspx</link></item></channel></rss>')
+ }
+ if(u.hostname==='cityofbrookings-sd.gov'){
+  if(u.pathname==='/iCalendar.aspx')return new Response('<a href="/common/modules/iCalendar/iCalendar.aspx?catID=14&amp;feed=calendar">Main Calendar</a><a href="https://untrusted.example/events.ics">Other</a>')
+  return new Response('BEGIN:VCALENDAR\nBEGIN:VEVENT\nSUMMARY:Library winter program\nDTSTART:'+calendarStamp+'\nLOCATION:Brookings Library\\, SD\nEND:VEVENT\nEND:VCALENDAR')
+ }
+ if(u.hostname==='api.analog.host'){
+  return Response.json({data:{items:[
+   {slug:'near-event',title:'Verified nearby event',startsAt:future,status:'scheduled',location:{mode:'in_person',country:'US',latitude:44.315,longitude:-96.8,placeName:'Local center',city:'Brookings',state:'SD'}},
+   {slug:'far-event',title:'Outside the selected radius',startsAt:future,status:'scheduled',location:{mode:'in_person',country:'US',latitude:44.9,longitude:-96.8,placeName:'Far center',city:'Brookings',state:'SD'}}
+  ]}})
+ }
+ if(u.hostname==='site.api.espn.com'){
+  if(u.pathname.endsWith('/teams'))return Response.json({sports:[{leagues:[{teams:u.pathname.includes('/nba/')?[{team:{id:'99',displayName:'Brookings Verified Offseason Team',location:'Brookings',franchise:{venue:{address:{city:'Brookings',state:'SD'}}}}}]:[]}]}]})
+  assert.match(u.searchParams.get('dates'),/^\d{8}$/)
+  if(!u.pathname.includes('mens-college-basketball')||u.pathname.includes('womens-'))return Response.json({events:[]})
+  const make=(id,city,state,status='STATUS_SCHEDULED',neutralSite=false)=>({id:String(id),name:'College home game '+id,date:future,competitions:[{neutralSite,competitors:[{homeAway:'home',team:{id:String(id),displayName:'Home Team '+id}},{homeAway:'away',team:{id:'889',displayName:'Visiting Team'}}],venue:{fullName:'Arena',address:{city,state}},status:{type:{name:status,state:'pre'}}}]})
+  return Response.json({events:[make(101,'Brookings','SD'),make(102,'Brookings','OR'),make(103,'Sioux Falls','SD'),make(104,'Brookings','SD','STATUS_CANCELED'),make(105,'Brookings','SD','STATUS_SCHEDULED',true)]})
+ }
+ return new Response('Unavailable',{status:503})
+}
+const newCityEvents=await (await get('/api/news-agent?kind=events&lat=44.312&lon=-96.799&radius=25&city=Brookings&state=South%20Dakota')).json()
+assert.deepEqual(newCityEvents.scout,{city:'Brookings',state:'South Dakota',calendarListings:1,sportsListings:2})
+assert(newCityEvents.events.some(x=>x.title==='Library winter program'))
+assert.deepEqual(newCityEvents.events.filter(x=>x.type==='sports').map(x=>x.title),['College home game 101','College home game 105'])
+const separateSports=await (await get('/api/news-agent?kind=local-sports&lat=44.312&lon=-96.799&radius=25&city=Brookings&state=South%20Dakota')).json()
+assert.deepEqual(new Set(separateSports.teams.filter(x=>x.association!=='NCAA school directory').map(x=>x.name)),new Set(['Home Team 101','Brookings Verified Offseason Team']))
+assert(separateSports.teams.every(x=>x.homeState==='SD'))
+const tinyTeamRadius=await (await get('/api/news-agent?kind=local-sports&lat=44.312&lon=-96.799&radius=1&city=Brookings&state=SD')).json()
+assert.deepEqual(tinyTeamRadius.teams,separateSports.teams)
+const nearByRange=await (await get('/api/news-agent?kind=nearby-events&lat=44.312&lon=-96.799&radius=5')).json()
+assert(nearByRange.events.some(x=>x.title==='Verified nearby event'))
+assert(!nearByRange.events.some(x=>x.title==='Outside the selected radius'))
+assert(nearByRange.events.every(x=>x.zone==='local'&&x.distance<=5))
+assert(eventDiscoveryQueries.includes('events near Brookings, South Dakota within 25 miles'))
+assert.match(eventUi,/pulse:feed-render[^]*?void prefetchLocalSports\(\)/)
+assert.match(eventUi,/kind:'local-sports',city,state/)
+assert(eventDiscoveryQueries.includes('local events calendar in Brookings, South Dakota'))
+assert(eventDiscoveryQueries.includes('local sports games and team schedules in Brookings, South Dakota'))
+assert(newCityEvents.sources.some(x=>x.name.includes('City of Brookings')))
+global.fetch=savedEventScoutFetch
+console.log('Events and sports query the selected city/state and use confirmed local calendars and game venues')
+
+const priorTeamCatalogFetch=global.fetch
+global.fetch=async()=>new Response('Schedule source unavailable',{status:503})
+const verifiedStl=await (await get('/api/news-agent?kind=local-sports&lat=38.63&lon=-90.20&radius=1&city=Saint%20Louis&state=Missouri')).json()
+for(const name of ['St. Louis Battlehawks','St. Louis CITY SC','St. Louis Cardinals','Saint Louis Billikens · Men’s basketball'])assert(verifiedStl.teams.some(t=>t.name===name),name)
+const verifiedTn=await (await get('/api/news-agent?kind=local-sports&lat=36.16&lon=-86.78&radius=3&city=Nashville&state=Tennessee')).json()
+assert(!verifiedTn.teams.some(t=>t.homeCity==='Knoxville'))
+for(const sport of ['football','basketball','soccer'])assert(verifiedTn.stateTeams.some(t=>t.sport===sport&&t.homeCity==='Knoxville'))
+const teamCoastal=await (await get('/api/news-agent?kind=local-sports&lat=33.836&lon=-79.047&radius=25&city=Conway&state=South%20Carolina')).json()
+assert(teamCoastal.teams.length>=3&&teamCoastal.teams.every(x=>x.homeState==='SC'))
+const unseeded=await (await get('/api/news-agent?kind=local-sports&lat=35.20&lon=-111.65&radius=1&city=Flagstaff&state=Arizona')).json()
+assert(unseeded.teams.some(x=>x.name.includes('Northern Arizona University')&&x.sport==='football'))
+assert(unseeded.teams.every(x=>x.homeState==='AZ'&&x.homeCity==='Flagstaff'))
+assert(unseeded.stateTeams.some(x=>x.homeState==='AZ'&&x.homeCity!=='Flagstaff'))
+assert.match(eventUi,/State Teams ·/)
+global.fetch=priorTeamCatalogFetch
+console.log('Verified official St. Louis and Coastal Carolina teams even without games, and labeled Tennessee teams outside Knoxville')

@@ -424,7 +424,7 @@ export default {async fetch(req,env={}){
     if(!/^[A-Za-z0-9_-]{6,250}$/.test(id||''))return send({},400)
     return send(await placeReviewList(env,id))
    }
-   if(p==='/api/local-events')return send(await localEvents(lat,lon,r))
+   if(p==='/api/local-events')return send(await eventsWithScout(lat,lon,r,q.get('city')||'',q.get('state')||''))
    if(p==='/api/weather-surface')return send(await weatherSurface(lat,lon))
    if(p==='/api/week')return send(await cached('week'+[lat,lon],900000,()=>read('https://api.open-meteo.com/v1/forecast?latitude='+lat+'&longitude='+lon+'&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max&temperature_unit=fahrenheit&wind_speed_unit=mph&timezone=auto&forecast_days=7')))
    if(p==='/api/radar')return send(await cached('radar',240000,()=>read('https://api.rainviewer.com/public/weather-maps.json')))
@@ -454,7 +454,12 @@ export default {async fetch(req,env={}){
     return send((await read(url)).properties.periods[0])
    }
    if(p==='/api/news-agent'){
-    if(q.get('kind')==='events')return send(await localEvents(lat,lon,r))
+    if(q.get('kind')==='nearby-events'){
+     const found=await localEvents(lat,lon,r)
+     return send({...found,events:found.events.filter(e=>e.zone==='local'&&Number.isFinite(e.distance)&&e.distance<=r),sources:found.sources.filter(s=>s.zone==='local'),scope:'Calendar listings within the device radius'})
+    }
+    if(q.get('kind')==='local-sports')return send(await localTeamsForCity(q.get('city')||'',q.get('state')||'',q.get('refresh')==='1'))
+    if(q.get('kind')==='events')return send(await eventsWithScout(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='local-publishers')return send(await countyPublisherNews(lat,lon,q.get('city')||''))
     if(q.get('kind')==='sitemap-publishers')return send(await sitemapPublisherNews(lat,lon,r,q.get('city')||'',q.get('state')||''))
     if(q.get('kind')==='civic-updates')return send(await civicUpdates(lat,lon,q.get('city')||'',q.get('state')||''))
