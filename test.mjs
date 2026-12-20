@@ -780,13 +780,21 @@ assert.match(weeklySection.children[2].textContent,/Open-Meteo/)
 assert.match(wsElements.weatherContent.children[0].children[3].children[0].textContent,/2026-12-18 10:00/)
 assert.equal(wsElements.weather.dataset.wsSky,'rain')
 const stationRefresh=wsElements.weatherContent.children[0].children[3].children[1]
-for(const [code,isDay,sky] of [[0,1,'clear'],[0,0,'night'],[0,undefined,undefined],[3,1,'cloud'],[45,1,'fog'],[71,0,'snow'],[95,1,'storm'],[null,1,undefined]]){
- wsResponse={...stationData,current:{...stationData.current,weather_code:code,is_day:isDay}}
- await stationRefresh.onclick()
- assert.equal(wsElements.weather.dataset.wsSky,sky)
- assert.equal(wsElements.weatherContent.children[1],weeklySection)
+for(const [code,sky] of [[0,'clear'],[2,'partly'],[3,'cloud'],[45,'fog'],[51,'drizzle'],[56,'ice'],[61,'rain'],[65,'heavy-rain'],[80,'showers'],[71,'snow'],[85,'snow-showers'],[86,'heavy-snow'],[95,'storm'],[96,'hail']]){
+ for(const [hour,isDay,phase] of [['07:10',1,'morning'],['14:00',1,'afternoon'],['16:15',1,'evening'],['17:05',0,'evening'],['22:10',0,'night']]){
+  wsResponse={...stationData,current:{...stationData.current,time:'2026-12-18T'+hour,weather_code:code,is_day:isDay}}
+  await stationRefresh.onclick()
+  assert.equal(wsElements.weather.dataset.wsSky,sky)
+  assert.equal(wsElements.weather.dataset.wsPhase,phase)
+  assert.equal(wsElements.weatherContent.children[1],weeklySection)
+ }
 }
+wsResponse={...stationData,current:{...stationData.current,weather_code:null}}
+await stationRefresh.onclick()
+assert.equal(wsElements.weather.dataset.wsSky,undefined)
+assert.equal(wsElements.weather.dataset.wsPhase,undefined)
 assert.match(stationCss,/prefers-reduced-motion:no-preference/)
+assert.match(stationCss,/ws-sky-lightning/)
 assert.match(stationCss,/pointer-events:none;background:var\(--ws-sky-texture\)/)
 console.log('Weather Station renders hourly chance, temperature ranges, daylight and forecast details with no radar')
 

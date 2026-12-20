@@ -179,3 +179,79 @@
 @keyframes ws-sky-drift{from{transform:translateY(-9px) scale(.98);opacity:calc(var(--ws-sky-opacity,.5) * .78)}to{transform:none;opacity:var(--ws-sky-opacity,.5)}}
 /* Subtle rain motion with no scripted animation or flashes. */
 @keyframes ws-sky-rain{from{transform:translateY(-18px) scale(.99);opacity:calc(var(--ws-sky-opacity,.48) * .7)}to{transform:none;opacity:var(--ws-sky-opacity,.48)}}
+
+/* Every condition blends independently with the selected city's local light. */
+#weather.forecast-details[data-ws-sky]{
+ --ws-sky-tint:#9badc5;
+ --ws-phase-tint:#d9b58b;--ws-phase-position:75% 0%;--ws-phase-strength:26%;
+ background:
+  radial-gradient(ellipse at var(--ws-phase-position),color-mix(in srgb,var(--ws-phase-tint) var(--ws-phase-strength),transparent),transparent 66%) top center / 100% 30rem no-repeat,
+  radial-gradient(ellipse at 30% 6%,color-mix(in srgb,var(--ws-sky-tint) 30%,transparent),transparent 75%) top center / 100% 36rem no-repeat,
+  linear-gradient(160deg,color-mix(in srgb,var(--ws-phase-tint) 12%,var(--paper)),var(--paper) 77%);
+}
+#weather.forecast-details[data-ws-phase="morning"]{--ws-phase-tint:#edb27e;--ws-phase-position:12% 0%}
+#weather.forecast-details[data-ws-phase="afternoon"]{--ws-phase-tint:#7dbfea;--ws-phase-position:76% 0%}
+#weather.forecast-details[data-ws-phase="evening"]{--ws-phase-tint:#d38b9c;--ws-phase-position:85% 16%;--ws-phase-strength:37%}
+#weather.forecast-details[data-ws-phase="night"]{--ws-phase-tint:#666ccb;--ws-phase-position:60% 0%;--ws-phase-strength:25%}
+#weather.forecast-details[data-ws-sky="clear"]{--ws-sky-tint:#9bbed0}
+#weather.forecast-details[data-ws-sky="clear"][data-ws-phase="morning"]{
+ --ws-sky-texture:radial-gradient(circle at 12% 9%,#ffd0a2af 0%,#ffc68648 14%,transparent 36%);
+}
+#weather.forecast-details[data-ws-sky="clear"][data-ws-phase="evening"]{
+ --ws-sky-texture:radial-gradient(circle at 82% 16%,#ffc590b3 0%,#de91b54d 17%,transparent 38%);
+}
+#weather.forecast-details[data-ws-sky="clear"][data-ws-phase="night"]{
+ --ws-sky-tint:#535fb3;
+ --ws-sky-texture:radial-gradient(circle at 84% 10%,#d7ecffc2 0 3px,transparent 5px),
+  radial-gradient(circle at 25% 14%,#e9e5ffab 0 1px,transparent 2px),
+  radial-gradient(circle at 64% 19%,#abcfff9a 0 1px,transparent 2px),
+  radial-gradient(circle at 12% 7%,#dadbff9a 0 1px,transparent 2px);
+}
+#weather.forecast-details[data-ws-sky="partly"]{
+ --ws-sky-tint:#a4c2d8;
+ --ws-sky-texture:radial-gradient(ellipse at 84% 10%,color-mix(in srgb,var(--ws-phase-tint) 54%,transparent),transparent 31%),
+  radial-gradient(ellipse at 28% 26%,#c6d8e58e,transparent 35%);
+}
+#weather.forecast-details[data-ws-sky="cloud"]{--ws-sky-tint:#8b9cab}
+#weather.forecast-details[data-ws-sky="fog"]{--ws-sky-tint:#b0b7bf}
+#weather.forecast-details:is([data-ws-sky="rain"],[data-ws-sky="storm"]){--ws-sky-tint:#5288b6}
+#weather.forecast-details[data-ws-sky="drizzle"]{
+ --ws-sky-tint:#87afc5;--ws-sky-opacity:.43;
+ --ws-sky-texture:repeating-linear-gradient(101deg,transparent 0 38px,#b0daec65 39px,transparent 40px 64px);
+}
+#weather.forecast-details[data-ws-sky="showers"]{
+ --ws-sky-tint:#729cc5;--ws-sky-opacity:.58;
+ --ws-sky-texture:repeating-linear-gradient(112deg,transparent 0 17px,#b3daf081 18px,transparent 19px 50px);
+}
+#weather.forecast-details[data-ws-sky="heavy-rain"]{
+ --ws-sky-tint:#50749b;--ws-sky-opacity:.57;
+ --ws-sky-texture:repeating-linear-gradient(122deg,transparent 0 12px,#a7d4f08f 13px 14px,transparent 15px 27px);
+}
+#weather.forecast-details[data-ws-sky="ice"]{
+ --ws-sky-tint:#8bbac8;
+ --ws-sky-texture:repeating-linear-gradient(125deg,transparent 0 26px,#d9f1ff9c 27px,transparent 28px 55px),
+  radial-gradient(circle at 10px 17px,#e8fbffa1 0 1px,transparent 2.2px) 0 0 / 49px 54px;
+}
+#weather.forecast-details[data-ws-sky="snow"]{--ws-sky-tint:#a5c9e0}
+#weather.forecast-details:is([data-ws-sky="snow-showers"],[data-ws-sky="heavy-snow"]){
+ --ws-sky-tint:#a2becb;--ws-sky-opacity:.62;
+ --ws-sky-texture:radial-gradient(circle at 10px 11px,#edfaffae 0 1.5px,transparent 2.5px) 0 0 / 27px 37px,
+  radial-gradient(circle at 19px 21px,#edfaff9c 0 2px,transparent 3.5px) 0 0 / 58px 62px;
+}
+#weather.forecast-details[data-ws-sky="heavy-snow"]{--ws-sky-opacity:.84}
+#weather.forecast-details[data-ws-sky="storm"]{--ws-sky-tint:#6467a8}
+#weather.forecast-details[data-ws-sky="hail"]{
+ --ws-sky-tint:#656d9e;--ws-sky-opacity:.62;
+ --ws-sky-texture:radial-gradient(circle at 13px 14px,#d9eaffb3 0 2px,transparent 3.1px) 0 0 / 41px 50px,
+  repeating-linear-gradient(119deg,transparent 0 17px,#9dbadc7d 18px,transparent 19px 43px);
+}
+/* An isolated, slowly fading bolt. No screen flashing or reduced-motion animation. */
+@media(prefers-reduced-motion:no-preference){
+ #weather[open]:is([data-ws-sky="storm"],[data-ws-sky="hail"])::after{
+  content:"";position:absolute;top:0;right:12%;width:4rem;height:6.6rem;z-index:-1;pointer-events:none;
+  background:#d1ddff;clip-path:polygon(57% 0,35% 37%,54% 36%,24% 72%,45% 70%,27% 100%,69% 58%,49% 60%,77% 25%,54% 28%,71% 0);
+  opacity:0;animation:ws-sky-lightning 12s linear 2s infinite;
+ }
+ .reduce #weather[open]:is([data-ws-sky="storm"],[data-ws-sky="hail"])::after{animation:none!important;opacity:0}
+}
+@keyframes ws-sky-lightning{0%,79%,100%{opacity:0}82%{opacity:.35}90%{opacity:0}}
