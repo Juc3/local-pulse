@@ -1,0 +1,30 @@
+/* Reuse the Home-control glow without repainting story links or touch targets. */
+.full-app-preview :where(
+ button:not(:disabled,[aria-disabled="true"],.headline-action,.signal-story-button,
+ .daily-result,.settings-link,.daily-feature-open,.recap-expand,
+ nav.filters > button,.compact-masthead .topbar button,
+ .reader-preview-tools button,.ws-location,#places button,.leaflet-container button),
+ .weather-alert-tabs [role="tab"],
+ a.signal-secondary,
+ a.ev-direction,
+ a.ev-ticket
+){
+ box-shadow:var(--home-control-glow);
+}
+/* Header icons already glow on their round inner surface. Give the location
+   chip its own halo without doubling the weather/alerts/reading-list effects. */
+.full-app-preview .compact-masthead .topbar :is(#pickArea,.masthead-pickArea){
+ box-shadow:var(--home-control-glow);
+}
+/* Keep the dock transparent: glow behind its glyphs, not around each hit box. */
+.full-app-preview nav.filters > button.filter svg{
+ filter:drop-shadow(0 2px 3px color-mix(in srgb,var(--accent) 10.15%,transparent));
+}
+/* Treat the segmented reader controls as one rounded bubble. */
+.full-app-preview #reader.reader-quiet .reader-actions{
+ box-shadow:0 -1px 10px #372a1012,var(--home-control-glow);
+}
+/* Preserve existing card, focus, and tap states; never style article content. */
+.full-app-preview :is(#feed,#worldNews) .headline-action{
+ box-shadow:none;
+}

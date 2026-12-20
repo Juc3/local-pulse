@@ -16,7 +16,7 @@
    body:'The local library is set for a fresh chapter, with new spaces, updated resources, and a renewed focus on the community.\n\nThe changes aim to make it an even more welcoming place for everyone.'
   })
   card.append(summary,samples);if(!fullAppPreview)$('feed').before(card)
-  if(new URLSearchParams(location.search).get('readerSample')==='1'){
+  if(previewQuery.get('readerSample')==='1'){
    if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>samples.click(),{once:true})
    else samples.click()
   }

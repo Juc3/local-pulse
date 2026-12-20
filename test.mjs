@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import {readFile} from 'node:fs/promises'
 import worker,{miles,parse,merge,localEvents,inferEventSport,sportsTicketLink,sportsStoryMatches} from './dist/server/index.js'
 assert(miles(35,-90,36,-90)>69)
 assert(miles(35,-90,35,-90)===0)
@@ -8,6 +9,21 @@ assert.equal(a[0].category,'traffic')
 assert.equal(a[0].title,'Jonesboro Road closures & detours')
 assert.deepEqual(merge([a,b,a]),[...b,...a])
 const get=p=>worker.fetch(new Request('https://local.test'+p))
+const summaryItem=text=>rss.replace('</item>',`<description><![CDATA[<p>${text}</p>]]></description><content:encoded><![CDATA[<p>Full story.</p>]]></content:encoded></item>`)
+const nonBmp='🌦'
+assert.equal(parse(summaryItem(nonBmp.repeat(320)),'Radio')[0].body,nonBmp.repeat(320))
+assert.equal(parse(summaryItem(nonBmp.repeat(321)),'Radio')[0].body,nonBmp.repeat(318)+'…')
+assert.equal(parse(summaryItem(nonBmp.repeat(321)),'Radio','https://news.google.com/story')[0].body,'Full story.')
+for(const [path,type,cache] of [
+ ['/fonts/literata.woff2','font/woff2','private, max-age=86400'],
+ ['/icons/apple-touch-icon.png','image/png','no-cache']
+]){
+ const asset=await get(path)
+ assert.equal(asset.headers.get('content-type'),type)
+ assert.equal(asset.headers.get('cache-control'),cache)
+ assert.deepEqual(Buffer.from(await asset.arrayBuffer()),await readFile(new URL('./ui'+path,import.meta.url)))
+}
+
 for(let p of ['/','/app.js','/icons/apple-touch-icon.png','/manifest.webmanifest','/styles.css'])assert.equal((await get(p)).status,200)
 assert.equal((await get('/api/news-agent?lat=1&lon=1&radius=201')).status,400)
 const query='?lat=35.84&lon=-90.70&radius=25&city=Jonesboro&state=AR'
@@ -698,6 +714,14 @@ assert(glowStyles.includes('var(--debug-glow-accent,10.15%)'))
 assert(glowStyles.includes('var(--debug-glow-depth,7%)'))
 assert(splitConsole.includes('var(--debug-glow-settings,2.8%)'))
 console.log('Public shared glow is 35% with the debug editor omitted')
+const appControlGlow=await (await get('/control-glow.css')).text()
+assert((await (await get('/')).text()).includes('/control-glow.css?v=004-controls'))
+assert(appControlGlow.includes('box-shadow:var(--home-control-glow)'))
+assert(appControlGlow.includes('.reader-actions'))
+assert(appControlGlow.includes('nav.filters > button.filter svg'))
+assert.match(appControlGlow,/\.headline-action\s*\{\s*box-shadow:none/)
+console.log('App-wide control glow uses the theme and leaves article titles unchanged')
+
 
 assert.doesNotMatch(dockStyles,/is-opening-story|edge-feed-|\.feed-card(?:[:.#][^{} ]*)?:active/)
 assert.doesNotMatch(feedReader,/showStoryOpening|is-opening-story/)

@@ -6,7 +6,7 @@
     "build": "bash scripts/build.sh",
     "validate": "node scripts/validate-artifact.mjs",
     "dev": "node scripts/dev.mjs",
-    "test": "npm run build && npm run validate && node test.mjs && node weather-failover.test.mjs"
+    "test": "npm run build && npm run validate && node test.mjs && node weather-failover.test.mjs && node scripts/crash-map-loading.test.cjs"
   },
   "version": "0.0.4"
 }

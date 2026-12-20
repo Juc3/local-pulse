@@ -39,11 +39,12 @@ async function discover(lat,lon,r){
 }
 const decode=s=>s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g,'$1').replace(/&(#\d+|amp|apos|quot|lt|gt);/g,(_,k)=>k[0]==='#'?String.fromCharCode(+k.slice(1)):({amp:'&',apos:"'",quot:'"',lt:'<',gt:'>'})[k])
 const titleKey=s=>s.toLowerCase().replace(/[^\p{L}\p{N}]/gu,'')
+const rssFields=Object.fromEntries(['source','title','link','pubDate','description','content:encoded'].map(k=>[k,new RegExp('<'+k+'(?: [^>]*)?>(.*?)</'+k+'>','s')]))
 export function parse(xml,publisher,storyUrl,storyTitle){
  if(!/<channel[ >]/i.test(xml))throw Error('Invalid feed')
  const data=[]
  for(const item of xml.split('<item>').slice(1)){
-  const field=k=>decode(item.match(new RegExp('<'+k+'(?: [^>]*)?>(.*?)</'+k+'>','s'))?.[1]||'').trim()
+  const field=k=>decode(item.match(rssFields[k])?.[1]||'').trim()
   let source=publisher||field('source'),title=field('title'),url=field('link'),time=Date.parse(field('pubDate'))
   if(!source||!title||!Number.isFinite(time)||!/^https:\/\//.test(url)||storyUrl&&storyUrl!==url)continue
   if(title.endsWith(' - '+source))title=title.slice(0,-source.length-3)
@@ -66,8 +67,8 @@ export function parse(xml,publisher,storyUrl,storyTitle){
     entry.excerpt=!full
    }else{
     const body=feedText(summary).replace(/\s+/g,' ').trim()
-    const end=Array.from(body)[320]
-    entry.body=end?Array.from(body).slice(0,318).join('').trimEnd()+'…':body
+    const points=body.length>320?Array.from(body):null
+    entry.body=points?.length>320?points.slice(0,318).join('').trimEnd()+'…':body
    }
   }
   data.push(entry)
@@ -316,6 +317,13 @@ async function tile(path){
  return new Response(response.body,{headers:{'Content-Type':'image/png','Cache-Control':street?'private, max-age=604800':'private, max-age=180'}})
 }
 
+const decodeAsset=typeof Uint8Array.fromBase64==='function'
+ ? body=>Uint8Array.fromBase64(body)
+ : body=>{
+  const decoded=atob(body), bytes=new Uint8Array(decoded.length)
+  for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i)
+  return bytes
+ }
 export default {async fetch(req,env={}){
  const u=new URL(req.url),p=u.pathname,q=u.searchParams
  if(p==='/api/restaurant-network-check'&&allowPlacesDemo&&req.method==='GET'){
@@ -474,5 +482,5 @@ export default {async fetch(req,env={}){
  let path=p==='/'?'/index.html':p
  if(!Object.hasOwn(files,path))return new Response('Missing',{status:404})
  let ext=path.split('.').pop()
- return new Response(['png','jpg','ttf','woff2'].includes(ext)?Uint8Array.from(atob(files[path]),c=>c.charCodeAt(0)):files[path],{headers:{'Content-Type':({js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',jpg:'image/jpeg',ttf:'font/ttf',woff2:'font/woff2'})[ext]||'text/plain','Cache-Control':ext==='woff2'?'private, max-age=86400':'no-cache'}})
+ return new Response(['png','jpg','ttf','woff2'].includes(ext)?decodeAsset(files[path]):files[path],{headers:{'Content-Type':({js:'text/javascript',css:'text/css',html:'text/html',webmanifest:'application/manifest+json',png:'image/png',jpg:'image/jpeg',ttf:'font/ttf',woff2:'font/woff2'})[ext]||'text/plain','Cache-Control':ext==='woff2'?'private, max-age=86400':'no-cache'}})
 }}

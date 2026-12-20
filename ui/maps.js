@@ -1,4 +1,21 @@
-let crashMap,layer,job=0,events=[],viewYear=false
+let crashMap,layer,job=0,events=[],viewYear=false,mapOpenId=0
+let leafletScript,leafletStyles
+function loadMapAsset(tag,attr,url){
+ return new Promise((resolve,reject)=>{
+  const asset=document.createElement(tag)
+  if(tag==='link')asset.rel='stylesheet'
+  asset[attr]=url
+  asset.onload=resolve
+  asset.onerror=()=>{asset.remove();reject(new Error('Map asset unavailable'))}
+  // Keep Leaflet before the app's overrides, just as in the original head.
+  document.head.insertBefore(asset,tag==='link'?document.querySelector('link[href="signal.css"]'):null)
+ })
+}
+function loadCrashMapAssets(){
+ leafletScript??=loadMapAsset('script','src','leaflet.js').catch(error=>{leafletScript=null;throw error})
+ leafletStyles??=loadMapAsset('link','href','leaflet.css').catch(error=>{leafletStyles=null;throw error})
+ return Promise.all([leafletScript,leafletStyles])
+}
 // Retry a failed image once via our own origin, including on phones
 // whose embedded browser blocks third-party images.
 function imagery(template,provider,options){
@@ -26,7 +43,7 @@ function base(id,zoom){
  return m
 }
 function resetMap(){
- job++;crashMap?.remove();crashMap=null;events=[];$('mapArea').hidden=true;put('showMap','Show crash maps')
+ job++;mapOpenId++;crashMap?.remove();crashMap=null;layer=null;events=[];$('mapArea').hidden=true;put('showMap','Show crash maps')
 }
 function inside(p){
  let f=Math.PI/180,a=prefs.lat,b=prefs.lon
@@ -56,7 +73,7 @@ function draw(msg=''){
  }
  put('mapCount',rows.length+' mapped reports · '+prefs.radius+' mi · '+msg+' Limited coverage. Missing dots do not mean zero crashes.')
 }
-$('quarter').onclick=$('year').onclick=e=>{viewYear=e.target.id==='year';$('quarter').setAttribute('aria-pressed',!viewYear);$('year').setAttribute('aria-pressed',viewYear);draw('')}
+$('quarter').onclick=$('year').onclick=e=>{viewYear=e.target.id==='year';$('quarter').setAttribute('aria-pressed',!viewYear);$('year').setAttribute('aria-pressed',viewYear);if(layer)draw('')}
 const norm=s=>' '+s.toLowerCase().replace(/\b(north|south|east|west|n|e|s|w)\b/g,'').replace(/\b(street|avenue|boulevard|road|lane|drive|parkway|circle)\b/g,x=>({street:'st',avenue:'ave',boulevard:'blvd',road:'rd',lane:'ln',drive:'dr',parkway:'pkwy',circle:'cir'})[x]).replace(/[^a-z0-9]+/g,' ').trim()+' '
 async function refreshPins(){
  let id=++job
@@ -84,9 +101,19 @@ async function refreshPins(){
  }
  draw((d.partial?'Partial scan · ':'')+d.reports.length+' archive results checked.')
 }
-$('showMap').onclick=()=>{
- if(crashMap){resetMap();return}
+$('showMap').onclick=async()=>{
+ if(!$('mapArea').hidden){resetMap();return}
+ if(!has()){toast('Choose a location to load crash maps');return}
+ const opening=++mapOpenId
  $('mapArea').hidden=false;put('showMap','Hide crash maps')
+ $('mapNotice').hidden=true;$('places').replaceChildren();put('mapCount','Loading crash maps…')
+ try{await loadCrashMapAssets()}
+ catch{
+  if(opening!==mapOpenId)return
+  resetMap();toast('Crash maps didn’t load. Try again.')
+  return
+ }
+ if(opening!==mapOpenId)return
  crashMap=base('map',10)
  const range=L.circle([prefs.lat,prefs.lon],{radius:prefs.radius*1609.344,color:'#265fba',fillOpacity:.04,weight:1.5,dashArray:'5 6'}).addTo(crashMap)
  crashMap.fitBounds(range.getBounds());layer=L.layerGroup().addTo(crashMap)
