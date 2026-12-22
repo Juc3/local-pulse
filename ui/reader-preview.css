@@ -207,3 +207,7 @@ html[data-motion="reduce"] dialog.reader-quick-take[open] .quick-take-sheet{anim
 .publisher-open-actions a{background:var(--accent);color:var(--onaccent)}
 
 html[data-feed-input=pointer] #reader.reader-quiet #readerSummarize[aria-expanded=false]:focus{outline:none}
+
+/* A slow publisher lookup shouldn't make taps look unresponsive. */
+.reader-opening-status{position:fixed;z-index:50;left:50%;bottom:calc(76px + env(safe-area-inset-bottom));transform:translateX(-50%);max-width:calc(100% - 28px);padding:.48rem .82rem;border-radius:999px;background:var(--head,#15274a);color:var(--onhead,#fff);pointer-events:none;font-weight:650;font-size:.82rem;box-shadow:0 2px 10px #0003}
+.reader-opening-status[hidden]{display:none!important}

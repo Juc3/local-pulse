@@ -103,6 +103,7 @@ function mergeFollowedSports(local,sports){
  }
  return merged
 }
+const feedStoryKey=x=>x?.url||[x?.source,x?.title,x?.time].join('|')
 function render(){
  view()
  document.dispatchEvent(new Event('pulse:feed-render'))
@@ -115,10 +116,19 @@ function render(){
  if(source){let b=node('button','Clear source filter · '+source,'filter active');b.onclick=()=>{source='';render()};feed.append(b)}
  const local=has()?[...(alerts||[]),...items]:[]
  let rows=(showFollowed?mergeFollowedSports(local,followedSportsRows):local).filter(x=>(filter==='all'||filter===x.category||(filter==='news'&&(x.category==='public'||x.category==='regional')))&&(!source||x.source===source)).sort((a,b)=>Number(a.category==='regional')-Number(b.category==='regional')||b.time-a.time)
- if(rows.some(x=>x.category==='regional'))feed.append(node('div','No local headlines right now. Showing labeled regional or state news below.','status-banner'))
+ const hasRegional=rows.some(x=>x.category==='regional')
+ const showingSaved=newsFromCache&&rows.some(x=>x.category!=='regional'&&x.category!=='alerts'&&x.category!=='sports')
+ if(showingSaved||hasRegional){
+  const message=showingSaved?(hasRegional?'Saved local headlines are shown alongside labeled regional or state news.':busy?'Showing saved local headlines while checking for updates.':'Showing saved local headlines. No new local headlines were retrieved.'):'No local headlines right now. Showing labeled regional or state news below.'
+  const status=node('div',message,'status-banner');status.setAttribute('role','status')
+  if(!busy&&(filter==='all'||filter==='news')){
+   const retry=node('button','Search again','filter');retry.type='button';retry.onclick=()=>{if(!busy)void scan()};status.append(document.createTextNode(' '),retry)
+  }
+  feed.append(status)
+ }
  for(let x of rows.slice(0,limit)){
   let danger=x.category==='alerts',card=node('article','',danger?'feed-card alert-card':'feed-card'),h=node('h3',''),a=node('button',x.title,'headline-action')
-  a.type='button';a.onclick=()=>openStory(x,{fromFeed:true,trigger:a});card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(x,{fromFeed:true,trigger:a})}
+  a.type='button';a.dataset.storyKey=feedStoryKey(x);a.onclick=()=>openStory(x,{fromFeed:true,trigger:a});card.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(x,{fromFeed:true,trigger:a})}
   h.append(a)
   if(fullAppPreview)card.append(feedStoryLayout(x,h))
   else{
@@ -131,7 +141,6 @@ function render(){
   feed.append(card)
  }
  if(rows.length>limit){let b=node('button','Show more headlines');b.id='more';b.onclick=()=>{limit+=30;render()};feed.append(b)}
- if(rows.length&&newsFromCache)feed.prepend(node('div','Showing previously loaded headlines. News sources didn’t refresh.','status-banner'))
  if(!rows.length){
   const missing=!busy&&filter!=='alerts'&&!news?.success
   const status=node('div',busy?'Checking sources…':filter==='alerts'?(alerts===null?'Alert status unknown.':'No active alerts returned for this point.'):news?.success?'No matching headlines.':'Location saved, but news sources didn’t respond.','status-banner')
@@ -198,9 +207,10 @@ async function getHeaderWeather(v,point,place){
 }
 async function scan(){
  if(!has())return toast('Choose your location first.')
- let v=++version;busy=true;next=0;limit=30;alerts=null
+ let v=++version;busy=true;next=0;alerts=null
  document.dispatchEvent(new CustomEvent('pulse:alerts-status',{detail:'checking'}))
  const key=[prefs.lat,prefs.lon,prefs.radius].join(',')
+ if(key!==lastArea)limit=30
  let diskRows=[]
  try{
   const areas=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
@@ -224,7 +234,7 @@ async function scan(){
    seen.add(k);return true
   }).sort((a,b)=>b.time-a.time).slice(0,600)
   news={outlets:[...providers.map(([,name])=>({name})),...(scoutNews?.outlets||[]),...(civicNews?.outlets||[]),...(sitemapNews?.outlets||[]),...(broadcastNews?.outlets||[]),...(countyNews?.outlets||[]),...(area?.outlets||[])],towns:area?.towns||[],success:!!fresh.length||!!regionalNews?.items?.length||area?.success||countyNews?.success||broadcastNews?.success||sitemapNews?.success,warnings:[...(area?.warnings||[]),...(countyNews?.warnings||[])]}
-  newsFromCache=!fresh.length&&items.length>0
+  newsFromCache=!fresh.length&&lastLocal.length>0
   if(final&&fresh.length)try{
    const saved=JSON.parse(localStorage.getItem('localPulseAreaNewsV1'))||[]
    const row={key,at:Date.now(),items:items.filter(x=>x.category!=='regional').slice(0,55)}

@@ -1,6 +1,6 @@
-# Local Pulse 0.0.4
+# Local Pulse 0.0.5
 
-Current build: clean navigation, smooth reader, Reading list and better source photos.
+Current build: steady pull-to-refresh, return to the same story after reading, clearer News Scout coverage, and selectable hourly forecasts.
 
 Run npm test, then npm run dev (Node.js 22+). GitHub hosts source, not the live app. This snapshot omits private deployment IDs, owner-only demo access and any secrets.
 
@@ -11,6 +11,7 @@ Run npm test, then npm run dev (Node.js 22+). GitHub hosts source, not the live 
 - [0.0.3](https://github.com/Juc3/local-pulse/tree/versions/0.0.3)
 - [0.0.3 B](https://github.com/Juc3/local-pulse/tree/versions/0.0.3-b)
 - [0.0.4](https://github.com/Juc3/local-pulse/tree/versions/0.0.4)
+- [0.0.5](https://github.com/Juc3/local-pulse/tree/versions/0.0.5) · [Changes](CHANGELOG.md#005--feed-and-forecast-polish)
 - [0.0.4 B (final)](https://github.com/Juc3/local-pulse/tree/versions/0.0.4-b) — separate Motion Lab test.
 
 US location search, NWS point forecasts and alerts, Open-Meteo backup conditions, Wikidata radius search, Google News RSS. Area data is cached in memory up to 12 hours and searches up to 60 seconds per running worker. Coverage is approximate. Up to 20 nearby and large community names plus the entered city and 16 outlet domains are searched. Feed is limited to 600 unique normalized titles. Categories are heuristic. Sources combine indexed publishers and discovered outlets. Alerts are point-specific and may be unavailable. Auto refresh operates while open. No background tracking or push notifications.

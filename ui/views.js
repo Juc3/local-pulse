@@ -221,14 +221,20 @@ async function menu(vote){
 $('vote').onclick=()=>menu(true);$('contact').onclick=()=>menu(false)
 let start=null,distance=0,armed=false,pullRaf,refreshing=false
 const pulse=ms=>navigator.vibrate?.(ms)
+function pullLabel(label){if($('pullText').textContent!==label)put('pullText',label)}
 function paintPull(){
- pullRaf=0;$('pull').style.height=Math.min(80,distance*.55)+'px'
- put('pullText',armed?'Release to refresh':'Pull to refresh')
+ pullRaf=0;const indicator=$('pull')
+ indicator.style.setProperty('--pull-travel',Math.min(13,distance*.12)+'px')
+ indicator.style.setProperty('--pull-progress',Math.min(100,distance/90*100)+'%')
+ indicator.classList.toggle('armed',armed)
+ pullLabel(armed?'Release to refresh':'Pull to refresh')
 }
 document.addEventListener('touchstart',e=>{
  if(refreshing)return
  distance=0;armed=false
  start=scrollY<=0&&e.touches.length===1&&!e.target.closest('dialog,input,button,.leaflet-container,iframe')?[e.touches[0].clientX,e.touches[0].clientY]:null
+ if(start){const head=$('mainMasthead')?.getBoundingClientRect().bottom
+  $('pull').style.setProperty('--pull-top',Math.max(0,head||0)+2+'px')}
 },{passive:true})
 document.addEventListener('touchmove',e=>{
  if(!start||scrollY>0||e.touches.length!==1)return
@@ -245,17 +251,17 @@ document.addEventListener('touchmove',e=>{
 function hidePull(){
  if(pullRaf)cancelAnimationFrame(pullRaf)
  pullRaf=0;distance=0;armed=false;start=null
- $('pull').classList.remove('dragging','busy');$('pull').style.height='0px'
+ $('pull').classList.remove('dragging','busy','armed');$('pull').style.removeProperty('--pull-travel');$('pull').style.removeProperty('--pull-progress')
 }
 async function manual(){
  if(!has()){hidePull();return toast('Select a location first.')}
  if(busy){hidePull();return toast('Already checking for updates.')}
  refreshing=true
  if(pullRaf)cancelAnimationFrame(pullRaf);pullRaf=0
- $('pull').classList.remove('dragging');put('pullText','Refreshing Local Pulse…');$('pull').classList.add('busy');$('pull').style.height='62px'
+ $('pull').classList.remove('dragging','armed');pullLabel('Refreshing Local Pulse…');$('pull').classList.add('busy');$('pull').style.setProperty('--pull-progress','100%')
  try{await scan()}finally{refreshing=false;hidePull()}
 }
-document.addEventListener('touchend',()=>{if(!start)return;start=null;if(armed)manual();else hidePull()})
+document.addEventListener('touchend',e=>{if(!start)return;if(e.touches.length){hidePull();return}start=null;if(armed)manual();else hidePull()})
 document.addEventListener('touchcancel',()=>{if(!refreshing)hidePull()})
 const paths=[
 'M3 10L12 3l9 7v11h-6v-7H9v7H3z',

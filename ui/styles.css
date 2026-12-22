@@ -21,3 +21,12 @@ html,body{overscroll-behavior-y:contain}#pull{overflow:hidden;height:0;display:f
 #firstLocation h2{margin:0 0 .35rem}
 #firstLocation>p{margin:0 0 1rem;line-height:1.45}
 #firstLocation .location-card{margin:0}
+
+/* Pull feedback is a single floating control, never part of the feed layout. */
+#pull{position:fixed;top:var(--pull-top,64px);left:50%;width:max-content;max-width:calc(100% - 22px);height:32px;padding:0 .75rem;gap:.4rem;box-sizing:border-box;border-radius:999px;z-index:35;pointer-events:none;visibility:hidden;opacity:0;transform:translate(-50%,var(--pull-travel,0px));background:var(--head,#15274a);color:var(--onhead,#fff);font-size:.74rem;transition:opacity .12s}
+#pull::after{content:'';position:absolute;inset:auto auto 0 0;width:var(--pull-progress,0%);height:2px;background:var(--accent,#ffa85b)}
+#pull svg{width:20px;height:20px;flex:none;stroke:currentColor}
+#pull.dragging,#pull.busy{visibility:visible;opacity:1}
+#pull.armed{box-shadow:0 0 0 1px var(--accent,#ffa85b)}
+@media(prefers-reduced-motion:reduce){#pull{transform:translateX(-50%);transition:none}#pull.busy svg{animation:none}}
+body.reduce #pull{transform:translateX(-50%);transition:none}body.reduce #pull.busy svg{animation:none}

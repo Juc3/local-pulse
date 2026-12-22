@@ -34,7 +34,7 @@
   list.replaceChildren()
   if(!data.stories.length&&readable.length)list.append(mk('p','No recent headlines returned.'))
   for(const story of data.stories){
-   const article=mk('article','','feed-card'), headline=mk('h3'), action=mk('button',story.title,'headline-action');action.type='button';action.onclick=()=>openStory(story,{fromFeed:true,trigger:action})
+   const article=mk('article','','feed-card'), headline=mk('h3'), action=mk('button',story.title,'headline-action');action.type='button';action.dataset.storyKey=feedStoryKey(story);action.onclick=()=>openStory(story,{fromFeed:true,trigger:action})
    article.onclick=e=>{if(!e.target.closest('button,a')&&!getSelection()?.toString())openStory(story,{fromFeed:true,trigger:action})}
    headline.append(action)
    article.append(mk('div','WORLD','card-kicker'),headline,mk('div',story.source+' · '+stamp(story.time),'feed-meta'))

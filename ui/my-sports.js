@@ -101,7 +101,7 @@ const mySports=(()=>{
    status.textContent=missed.length?'Some headlines couldn’t load: '+missed.join(', ')+'.':data.stories.length?'Recent publisher headlines for your follows.':'No recent matching headlines.'
    for(const story of data.stories){
     const article=E('article','','feed-card sports-headline'),h=E('h3'),button=E('button',story.title,'headline-action')
-    button.type='button';button.onclick=()=>{beforeStory();openStory(story,{fromFeed:true,trigger:button})}
+    button.type='button';button.dataset.storyKey=feedStoryKey(story);button.onclick=()=>{beforeStory();openStory(story,{fromFeed:true,trigger:button})}
     h.append(button);article.append(h,E('div',story.source+' · '+stamp(story.time),'feed-meta'),E('div',story.topics.join(' · '),'card-kicker'));feed.append(article)
    }
   }

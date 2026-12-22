@@ -161,7 +161,7 @@ assert.match(localTools, /x\.expires\|\|Date\.parse\(x\.expires\)>Date\.now\(\)/
 assert.doesNotMatch(localTools, /serviceWorker|Notification\.requestPermission/)
 console.log('Private daily tools entrypoints and data flow passed')
 
-assert.match(html,/Version 0\.0\.4/)
+assert.ok(html.includes('Version '+JSON.parse(await readFile(new URL('./package.json',import.meta.url),'utf8')).version),'displayed version matches package.json')
 assert.doesNotMatch(html,/Version 0\.0\.3/)
 assert.match(await (await get('/local-tools.css')).text(), /#eventsPreview \.ev-card/)
 
@@ -759,7 +759,11 @@ global.fetch=keepAtmosphereFetch
 function stationNode(tag,text='',cls=''){
  return {tag,textContent:text,cls,children:[],styles:{},attributes:{},dataset:{},hooks:{},classList:{add(){},contains:()=>true},
   setAttribute(k,v){this.attributes[k]=v},style:{setProperty(){}},before(e){this.inserted??=[];this.inserted.push(e)},
-  append(...es){this.children.push(...es)},replaceChildren(...es){this.children=es},addEventListener(k,v){this.hooks[k]=v}}
+  append(...es){this.children.push(...es)},replaceChildren(...es){this.children=es},addEventListener(k,v){this.hooks[k]=v},
+  contains(el){return !!el&&(this===el||this.children.some(n=>n.contains?.(el)))},
+  querySelector(selector){
+   return this.children.flatMap(li=>li.children).find(n=>n.tag==='button'&&(selector.includes('aria-pressed')?n.attributes['aria-pressed']==='true':false))||null
+  },click(){this.onclick?.()}}
 }
 const wsElements=Object.fromEntries(['weather','forecastBtn','weatherTitle','weatherPlace','weatherContent','temperature','weatherCondition','tempUnit'].map(id=>[id,stationNode('div')]))
 wsElements.temperature.textContent='54°F';wsElements.weatherCondition.textContent='Light rain'
@@ -793,8 +797,18 @@ assert.equal(stationHours.children.length,2)
 assert.equal(weeklySection.children[1].children.length,2)
 assert.equal(daylightSection.children[1].children[0].children[1].textContent,'7:04 AM')
 assert.equal(moreSection.children[1].children.length,6)
-assert.equal(stationHours.children[0].children[3].textContent,'80%')
-assert.equal(wsForecastCalls.length,1)
+const hourChoice=stationHours.children[0].children[0], hourPreview=hourSection.children[2]
+assert.equal(hourChoice.children[3].textContent,'80%')
+assert.equal(hourChoice.attributes['aria-pressed'],'false')
+hourChoice.click()
+assert.equal(hourChoice.attributes['aria-pressed'],'true')
+assert.match(hourPreview.children[0].textContent,/Forecast · 10:00 AM local/)
+assert.match(hourPreview.children[1].textContent,/80% rain chance/)
+stationHours.children[1].children[0].click()
+assert.equal(hourChoice.attributes['aria-pressed'],'false')
+assert.equal(stationHours.children[1].children[0].attributes['aria-pressed'],'true')
+assert.equal(stationHero.children[1].children[0].children[0].textContent,'54°','preview does not change current weather')
+assert.equal(wsForecastCalls.length,1,'hour preview reuses a single forecast')
 const directForecast=new URL(wsForecastCalls[0])
 assert.equal(directForecast.hostname,'api.open-meteo.com')
 assert.equal(directForecast.searchParams.get('latitude'),'35.84')

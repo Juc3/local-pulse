@@ -70,7 +70,11 @@
   card.setAttribute('aria-label',label);card.append(heading);return card
  }
  const hoursPanel=section('Hourly forecast','ws-hour-panel'), hourly=mk('ul','','ws-hours')
- hourly.tabIndex=0;hourly.setAttribute('aria-label','Hourly forecast, scroll for later hours');hoursPanel.append(hourly)
+ const hourPreview=mk('p','','ws-hour-preview')
+ hourPreview.setAttribute('role','status');hourPreview.hidden=true
+ const hourHint='Tap an hour to preview its forecast.'
+ hourly.tabIndex=0;hourly.setAttribute('aria-label','Hourly forecast, scroll for later hours')
+ hoursPanel.append(hourly,hourPreview)
  const weekly=section('7-day forecast','ws-week-panel'), week=mk('ul','','ws-week'), outlook=mk('p','Loading forecast…','ws-subtitle')
  weekly.append(week,outlook)
  const daylight=section('Daylight','ws-daylight'), sunTimes=mk('div','','ws-sun-times'), sunTrack=mk('div','','ws-sun-track'), sunPoint=mk('i')
@@ -194,15 +198,42 @@
   const total=[d.rain_sum?.[0],d.showers_sum?.[0]]
   rain.textContent=total.every(Number.isFinite)?total.reduce((a,b)=>a+b,0).toFixed(2)+'″':'—'
   feels.textContent=unitTemp(w.apparent_temperature)
+  const previousHour=hourly.querySelector('button[aria-pressed="true"]')?.dataset.hour
+  const restoreFocus=hourly.contains(document.activeElement)?document.activeElement?.dataset.hour:null
+  const scroll=hourly.scrollLeft
   hourly.replaceChildren()
   const start=w.time?.slice(0,13)+':00', first=(h.time||[]).findIndex(t=>t>=start)
+  let previousButton,focusedButton
+  function showHour(i,button){
+   hourly.querySelector('button[aria-pressed="true"]')?.setAttribute('aria-pressed','false')
+   button.setAttribute('aria-pressed','true')
+   const at=h.time[i], [kind,detail]=condition(h.weather_code?.[i],h.is_day?.[i]!==0)
+   const parts=[h.weather_label?.[i]||detail]
+   const temperature=unitTemp(h.temperature_2m?.[i]),chance=h.precipitation_probability?.[i],gust=h.wind_gusts_10m?.[i],uv=h.uv_index?.[i]
+   if(Number.isFinite(h.temperature_2m?.[i]))parts.push(temperature)
+   if(Number.isFinite(chance))parts.push(Math.round(chance)+'% rain chance')
+   if(Number.isFinite(gust))parts.push('gusts '+Math.round(gust)+' mph')
+   if(Number.isFinite(uv))parts.push('UV '+uv.toFixed(1))
+   const timeHeading=mk('strong','Forecast · '+timeLabel(at)+' local')
+   hourPreview.replaceChildren(timeHeading,document.createTextNode(' · '+parts.join(' · ')))
+  }
   if(first>=0)for(let i=first;i<Math.min(first+12,h.time.length);i++){
    const time=h.time[i], hr=Number(time.slice(11,13)), [kind,detail]=condition(h.weather_code?.[i],h.is_day?.[i]!==0)
-   const row=mk('li'), clock=mk('time',i===first?(data.forecastOnly?'This hour':'Now'):(hr%12||12)+(hr<12?' AM':' PM')), icon=mk('span'), deg=mk('b',unitTemp(h.temperature_2m?.[i]))
+   const row=mk('li'),button=mk('button','','ws-hour-choice'),clock=mk('time',i===first?(data.forecastOnly?'This hour':'Now'):(hr%12||12)+(hr<12?' AM':' PM')),icon=mk('span'),deg=mk('b',unitTemp(h.temperature_2m?.[i]))
+   button.type='button';button.dataset.hour=time;button.setAttribute('aria-pressed','false')
    const chance=h.precipitation_probability?.[i]
-   clock.dateTime=time;icon.setAttribute('role','img');icon.setAttribute('aria-label',h.weather_label?.[i]||detail);paintIcon(icon,kind);row.append(clock,icon,deg,mk('small',Number.isFinite(chance)?chance+'%':'—','ws-hour-pop'));hourly.append(row)
+   clock.dateTime=time;icon.setAttribute('role','img');icon.setAttribute('aria-label',h.weather_label?.[i]||detail);paintIcon(icon,kind)
+   const rain=mk('small',Number.isFinite(chance)?chance+'%':'—','ws-hour-pop')
+   if(Number.isFinite(chance))rain.setAttribute('aria-label',chance+' percent rain chance')
+   button.append(clock,icon,deg,rain);row.append(button);hourly.append(row)
+   button.onclick=()=>showHour(i,button)
+   if(time===previousHour)previousButton=button
+   if(time===restoreFocus)focusedButton=button
   }
-  hourly.hidden=!hourly.children.length
+  hourly.hidden=!hourly.children.length;hourPreview.hidden=hourly.hidden
+  hourPreview.textContent=hourPreview.hidden?'':hourHint
+  if(previousButton)previousButton.click()
+  if(!hourly.hidden){hourly.scrollLeft=scroll;focusedButton?.focus({preventScroll:true})}
   const provider=data.provider||'Open-Meteo'
   drawWeek(d,provider,w.time?.slice(0,10),w.temperature_2m);drawDetails(data,first)
   status.textContent=provider+(data.forecastOnly?' · Hourly forecast':direct?' (direct)':'')+' · '+updatedLabel(w.time)+' local'
@@ -210,7 +241,7 @@
  async function load(keep=false){
   const seq=++request
   if(!keep){
-   lastForecastOnly=false;lastCurrent=null;showCurrent(null);paintSky(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();outlook.textContent='Loading forecast…'
+   lastForecastOnly=false;lastCurrent=null;showCurrent(null);paintSky(null);range.textContent='';hourly.hidden=true;hourly.replaceChildren();hourPreview.hidden=true;hourPreview.textContent='';outlook.textContent='Loading forecast…'
    for(const metric of [vector,speed,humidity,rain,feels])metric.textContent='—'
    needle.hidden=true;meterFill.style.width='0%';week.replaceChildren();daylight.hidden=more.hidden=true
   }

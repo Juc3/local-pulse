@@ -1,4 +1,32 @@
-let openArticleKey='', articleRun=0, readerRequest
+let openArticleKey='', articleRun=0, readerRequest, readerReturn, pendingReaderTrigger
+const readerOpenStatus=node('div','','reader-opening-status')
+readerOpenStatus.setAttribute('role','status');readerOpenStatus.hidden=true
+document.body.append(readerOpenStatus)
+function setReaderOpening(show){
+ readerOpenStatus.hidden=!show
+ readerOpenStatus.textContent=show?'Opening article…':''
+}
+const readerFeedScope=()=>JSON.stringify([prefs.lat,prefs.lon,prefs.radius,filter,source,typeof localPulseNewsEdition==='string'?localPulseNewsEdition:'local'])
+function captureReaderReturn(story,trigger){
+ const list=trigger?.closest('#feed,#worldNews,#mySportsNews')
+ if(!list||!trigger.isConnected)return null
+ return {list:list.id,key:feedStoryKey(story),scope:readerFeedScope(),top:trigger.getBoundingClientRect().top,focus:document.documentElement.dataset.feedInput!=='pointer'}
+}
+function restoreReaderReturn(anchor,run){
+ if(!anchor)return
+ requestAnimationFrame(()=>{
+  if(run!==articleRun||$('reader').open||anchor.scope!==readerFeedScope())return
+  const list=$(anchor.list);if(!list||list.hidden)return
+  const trigger=[...list.querySelectorAll('button[data-story-key]')].find(x=>x.dataset.storyKey===anchor.key)
+  if(!trigger||!trigger.getClientRects().length){
+   if(anchor.focus){if(list.getClientRects().length){if(!list.hasAttribute('tabindex'))list.tabIndex=-1;list.focus({preventScroll:true})}}
+   return
+  }
+  if(anchor.focus)trigger.focus({preventScroll:true})
+  const shift=trigger.getBoundingClientRect().top-anchor.top
+  if(Math.abs(shift)>1)window.scrollBy({top:shift,behavior:'instant'})
+ })
+}
 let votes=new Map()
 try{votes=new Map(JSON.parse(localStorage.getItem('localPulseReactions')||'[]'))}catch{}
 const emoji=[['❤️','Heart'],['💔','Broken heart'],['👍','Thumbs up'],['👎','Thumbs down'],['💩','Poop'],['😮','Surprised'],['😢','Sad'],['😂','Laugh'],['🔥','Fire']]
@@ -62,7 +90,11 @@ function articleStatus(message,offerOriginal=false){
  const link=offerOriginal?makeOriginalArticleLink():null
  if(link)container.append(document.createTextNode(' '),link)
 }
-$('reader').addEventListener('close',()=>{if($('reader').open)return;articleRun++;readerRequest?.abort();showReactions(false)})
+$('reader').addEventListener('close',()=>{
+ if($('reader').open)return
+ const run=++articleRun,anchor=readerReturn;readerReturn=null
+ readerRequest?.abort();setReaderOpening(false);showReactions(false);restoreReaderReturn(anchor,run)
+})
 function usableStoryBody(body,title){
  if(typeof body!=='string'||!body.trim())return false
  const normalize=s=>String(s||'').trim().replace(/[^\p{L}\p{N}]+/gu,' ').trim().toLocaleLowerCase()
@@ -93,8 +125,10 @@ async function loadPublisherArticle(query,signal){
  return res.json()
 }
 async function openStory(story,{fromFeed=false,trigger=null}={}){
+ const returnTo=fromFeed?captureReaderReturn(story,trigger):null
  if(fromFeed&&document.documentElement.dataset.feedInput==='pointer'&&document.activeElement===trigger)trigger.blur()
  const run=++articleRun
+ pendingReaderTrigger?.removeAttribute('aria-busy');pendingReaderTrigger=null;setReaderOpening(false)
  readerRequest?.abort();readerRequest=new AbortController()
  const controller=readerRequest
  const original=story.sample?null:safeOriginalArticle(story.url)
@@ -114,9 +148,13 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  const verifyFirst=fullAppPreview&&fromFeed&&original&&!usableStoryBody(story.body,story.title)
  if(verifyFirst){
   if(!hasSource){confirmPublisherStory(story,original);return}
-  trigger?.setAttribute('aria-busy','true')
+  pendingReaderTrigger=trigger;trigger?.setAttribute('aria-busy','true');setReaderOpening(true)
   const timer=setTimeout(()=>controller.abort(),9500)
-  try{prepared=await loadPublisherArticle(query,controller.signal)}catch{}finally{clearTimeout(timer);trigger?.removeAttribute('aria-busy')}
+  try{prepared=await loadPublisherArticle(query,controller.signal)}catch{}finally{
+   clearTimeout(timer)
+   if(run===articleRun){pendingReaderTrigger=null;trigger?.removeAttribute('aria-busy');setReaderOpening(false)}
+   else if(trigger!==pendingReaderTrigger)trigger?.removeAttribute('aria-busy')
+  }
   if(run!==articleRun)return
   if(!usableStoryBody(prepared?.body,story.title)){confirmPublisherStory(story,safeOriginalArticle(prepared?.url)||original);return}
  }
@@ -129,7 +167,7 @@ async function openStory(story,{fromFeed=false,trigger=null}={}){
  showReactions(false);reactionStates()
  articleStatus(hasSource?'Loading publisher text…':story.body?'':'Only the headline was available from this source.',!story.body)
  document.dispatchEvent(new CustomEvent('pulse:story-open',{detail:{story}}))
- if(!$('reader').open){$('reader').showModal();$('articleTitle').focus({preventScroll:true})}
+ if(!$('reader').open){readerReturn=returnTo;$('reader').showModal();$('articleTitle').focus({preventScroll:true})}
  $('reader').scrollTop=0
  if(!hasSource)return
  const timeout=prepared?null:setTimeout(()=>controller.abort(),story.body?6900:9500)
